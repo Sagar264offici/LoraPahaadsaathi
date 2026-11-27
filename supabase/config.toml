@@ -1,0 +1,20 @@
+project_id = "jboraykyklpzttnteobc"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[functions.ingest-sensor-event]
+verify_jwt = false
+
+[functions.analyze-report-image]
+verify_jwt = true
+
+[functions.dispatch-rescue]
+verify_jwt = true
+
+[functions.calculate-route]
+verify_jwt = false
