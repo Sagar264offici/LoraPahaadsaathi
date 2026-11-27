@@ -159,7 +159,7 @@ export default function HomeScreen() {
         <View style={styles.brandRow}>
           <View style={styles.brandLeft}>
             <Image
-              source={require('../../assets/images/logo.png')}
+              source={require('../../assets/images/splash-icon.png')}
               style={styles.logo}
               accessibilityLabel="PahaadSaathi logo"
             />

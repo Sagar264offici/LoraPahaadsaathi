@@ -17,6 +17,10 @@ __pycache__/
 *.hex
 .DS_Store
 
+# Local high-resolution design source files (the app uses logo.png)
+assets/images/icon.png
+assets/images/PahaadSaathi Mountain Safety Logo.png
+
 # Device-local Wi-Fi and gateway signing credentials
 hardware/esp32/PahaadSaathi_Esp32_HC12_GW/PahaadSaathi_Gw_Config.h
 
