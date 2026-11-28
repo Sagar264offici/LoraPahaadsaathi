@@ -1,0 +1,16 @@
+[Unit]
+Description=PahaadSaathi HC-12 UART Gateway Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pahaadsaathi
+WorkingDirectory=/opt/pahaadsaathi/gateway
+EnvironmentFile=/opt/pahaadsaathi/gateway/.env
+ExecStart=/opt/pahaadsaathi/gateway/.venv/bin/python -m pahaadsaathi_gateway.service
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
