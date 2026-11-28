@@ -1,7 +1,11 @@
-/**
- * PahaadSaathi Design Tokens
- * Controlled, minimal, field-ready mountain operations palette & 8-pt spacing system.
- */
+import { Platform } from 'react-native';
+
+export const FontFamily = {
+  display: Platform.select({ ios: 'System', default: 'sans-serif' }),
+  body: Platform.select({ ios: 'System', default: 'sans-serif' }),
+  medium: Platform.select({ ios: 'System', default: 'sans-serif-medium' }),
+  mono: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
+} as const;
 
 export const Colors = {
   // Surfaces
@@ -20,11 +24,11 @@ export const Colors = {
   textTertiary: '#747E77',     // Micro labels & units
   textInverse: '#FFFFFF',
 
-  // Brand Accent (Restrained Forest Green)
-  primary: '#174B3A',
-  primaryHover: '#10352B',
-  primarySoft: '#E6F1EC',
-  primaryBorder: '#A9C8BA',
+  // Brand
+  primary: '#B45309',
+  primaryHover: '#92400E',
+  primarySoft: '#FFFBEB',
+  primaryBorder: '#EAC39C',
 
   // Semantic States
   safe: '#1F6B4E',
@@ -64,15 +68,15 @@ export const Spacing = {
 export const Radii = {
   xs: 2,
   sm: 4,
-  md: 8,
+  md: 6,
   lg: 12,
   full: 9999,
 } as const;
 
 export const Typography = {
-  fontFamily: {
-    sans: 'System',
-    mono: 'Courier',
+  fontFamily: { sans: FontFamily.body, mono: FontFamily.mono },
+  tabular: {
+    fontVariant: ['tabular-nums'] as ('tabular-nums')[],
   },
   size: {
     micro: 11,
@@ -82,6 +86,8 @@ export const Typography = {
     subhead: 17,
     title: 20,
     heading: 24,
+    displaySm: 28,
+    display: 34,
   },
   lineHeight: {
     micro: 14,
@@ -91,6 +97,8 @@ export const Typography = {
     subhead: 24,
     title: 26,
     heading: 30,
+    displaySm: 34,
+    display: 40,
   },
   weight: {
     regular: '400' as const,
@@ -108,7 +116,7 @@ export const IconSizes = {
 } as const;
 
 export const ControlHeights = {
-  compact: 40,
+  compact: 44,
   standard: 48,
   critical: 56,
   touchMin: 48,
@@ -130,7 +138,7 @@ export const Shadows = {
     elevation: 1,
   },
   overlay: {
-    shadowColor: '#10352B',
+    shadowColor: '#92400E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,
     shadowRadius: 8,

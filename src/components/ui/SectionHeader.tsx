@@ -1,10 +1,15 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Colors, Spacing, Typography } from '@/theme/tokens';
+import { AppText as Text } from '@/components/ui/AppText';
+import { StyleSheet, View } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
+import { Spacing, Typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeContext';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 
 interface SectionHeaderProps {
   title: string;
   subtitle?: string;
+  icon?: React.ReactNode;
   actionLabel?: string;
   onAction?: () => void;
 }
@@ -12,19 +17,39 @@ interface SectionHeaderProps {
 export function SectionHeader({
   title,
   subtitle,
+  icon,
   actionLabel,
   onAction,
 }: SectionHeaderProps) {
+  const { colors } = useTheme();
+
   return (
     <View style={styles.row}>
       <View style={styles.left}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        <View style={styles.titleRow}>
+          {icon}
+          <Text style={[styles.title, { color: colors.textTertiary }]}>{title}</Text>
+        </View>
+        {subtitle ? (
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
+        ) : null}
       </View>
       {actionLabel && onAction ? (
-        <Pressable onPress={onAction} hitSlop={10} accessibilityRole="button">
-          <Text style={styles.action}>{actionLabel}</Text>
-        </Pressable>
+        <AnimatedPressable
+          onPress={onAction}
+          hitSlop={10}
+          accessibilityRole="button"
+          style={[
+            styles.actionBtn,
+            {
+              backgroundColor: colors.primarySoft,
+              borderColor: colors.primaryBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.action, { color: colors.primary }]}>{actionLabel}</Text>
+          <ChevronRight size={13} color={colors.primary} />
+        </AnimatedPressable>
       ) : null}
     </View>
   );
@@ -33,31 +58,42 @@ export function SectionHeader({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.xs,
     gap: Spacing.sm,
   },
   left: {
     flex: 1,
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   title: {
-    fontSize: Typography.size.micro,
-    lineHeight: Typography.lineHeight.micro,
+    fontSize: 11,
+    lineHeight: 15,
     fontWeight: Typography.weight.bold,
-    color: Colors.textSecondary,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
   subtitle: {
     fontSize: Typography.size.caption,
     lineHeight: Typography.lineHeight.caption,
-    color: Colors.textTertiary,
     marginTop: 2,
   },
+  actionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 9999,
+    borderWidth: 1,
+  },
   action: {
-    fontSize: Typography.size.bodySm,
-    fontWeight: Typography.weight.semibold,
-    color: Colors.primary,
+    fontSize: 11,
+    fontWeight: Typography.weight.bold,
   },
 });

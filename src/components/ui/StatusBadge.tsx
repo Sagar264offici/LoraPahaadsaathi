@@ -1,6 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import { Radii, SemanticTone, Spacing, StatusTokens, Typography } from '@/theme/tokens';
+import { AppText as Text } from '@/components/ui/AppText';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { SemanticTone, Typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeContext';
 
 interface StatusBadgeProps {
   label: string;
@@ -15,19 +17,49 @@ export function StatusBadge({
   showDot = true,
   style,
 }: StatusBadgeProps) {
-  const palette = StatusTokens[tone];
+  const { colors } = useTheme();
+
+  // 70/20/10 Color Rule:
+  // 70% Neutral surface, 20% Structure/Text, 10% Accent Micro-Dot
+  // Eliminates rainbow badge clutter across feeds and lists
+  const palette = (() => {
+    switch (tone) {
+      case 'danger':
+        return {
+          text: colors.danger,
+          dot: colors.danger,
+        };
+      case 'warning':
+        return {
+          text: colors.warning,
+          dot: colors.warningBright,
+        };
+      case 'safe':
+        return {
+          text: colors.textPrimary,
+          dot: colors.safe,
+        };
+      case 'primary':
+        return {
+          text: colors.textPrimary,
+          dot: colors.primary,
+        };
+      case 'info':
+        return {
+          text: colors.textPrimary,
+          dot: colors.info,
+        };
+      case 'unknown':
+      default:
+        return {
+          text: colors.textSecondary,
+          dot: colors.textTertiary,
+        };
+    }
+  })();
 
   return (
-    <View
-      style={[
-        styles.badge,
-        {
-          backgroundColor: palette.bg,
-          borderColor: palette.border,
-        },
-        style,
-      ]}
-    >
+    <View style={[styles.badge, style]}>
       {showDot ? <View style={[styles.dot, { backgroundColor: palette.dot }]} /> : null}
       <Text style={[styles.text, { color: palette.text }]} numberOfLines={1}>
         {label}
@@ -41,22 +73,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    paddingHorizontal: Spacing.xs,
-    paddingVertical: Spacing.xxs,
-    borderRadius: Radii.xs,
-    borderWidth: 1,
-    gap: 6,
+    paddingVertical: 3,
+    gap: 5,
   },
   dot: {
     width: 6,
     height: 6,
-    borderRadius: Radii.full,
+    borderRadius: 3,
   },
   text: {
-    fontSize: Typography.size.micro,
-    lineHeight: Typography.lineHeight.micro,
+    fontSize: 10,
+    lineHeight: 13,
     fontWeight: Typography.weight.bold,
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
 });

@@ -1,13 +1,14 @@
 import React from 'react';
+import { AppText as Text } from '@/components/ui/AppText';
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
-  Text,
   View,
   type ViewStyle,
 } from 'react-native';
-import { Colors, ControlHeights, Radii, Spacing, Typography } from '@/theme/tokens';
+import { ControlHeights, Radii, Spacing, Typography } from '@/theme/tokens';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { useTheme } from '@/theme/ThemeContext';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
@@ -34,42 +35,89 @@ export function Button({
   style,
   accessibilityLabel,
 }: ButtonProps) {
+  const { colors } = useTheme();
   const height = ControlHeights[size];
 
+  const getVariantStyle = (): ViewStyle => {
+    switch (variant) {
+      case 'primary':
+        return {
+          backgroundColor: colors.primarySolid,
+          borderWidth: 1,
+          borderColor: colors.primary,
+        };
+      case 'secondary':
+        return {
+          backgroundColor: colors.surfaceElevated,
+          borderWidth: 1,
+          borderColor: colors.borderStrong,
+        };
+      case 'danger':
+        return {
+          backgroundColor: colors.dangerSolid,
+          borderWidth: 1,
+          borderColor: colors.dangerDeep,
+        };
+      case 'ghost':
+        return {
+          backgroundColor: colors.surfaceMuted,
+          borderWidth: 1,
+          borderColor: colors.border,
+        };
+    }
+  };
+
+  const getTextColor = () => {
+    switch (variant) {
+      case 'primary':
+      case 'danger':
+        return '#FFFFFF';
+      case 'secondary':
+        return colors.textPrimary;
+      case 'ghost':
+        return colors.primary;
+    }
+  };
+
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: disabled || loading }}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         { minHeight: height },
-        variantStyles[variant],
-        pressed && !disabled && !loading ? pressedStyles[variant] : null,
+        getVariantStyle(),
         (disabled || loading) && styles.disabled,
         style,
       ]}
     >
       {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={variant === 'secondary' || variant === 'ghost' ? Colors.primary : Colors.textInverse}
-        />
+        <ActivityIndicator size="small" color={getTextColor()} />
       ) : (
         <View style={styles.content}>
           {icon}
-          <Text style={[styles.label, labelStyles[variant]]}>{label}</Text>
+          <Text
+            style={[
+              styles.label,
+              size === 'compact' && styles.labelCompact,
+              { color: getTextColor() },
+            ]}
+          >
+            {label}
+          </Text>
         </View>
       )}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
-    borderRadius: Radii.sm,
+    minWidth: ControlHeights.compact,
+    borderRadius: Radii.md,
     paddingHorizontal: Spacing.md,
     justifyContent: 'center',
     alignItems: 'center',
@@ -78,51 +126,21 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: Spacing.xs,
+    flexShrink: 1,
   },
   label: {
     fontSize: Typography.size.body,
-    fontWeight: Typography.weight.semibold,
-    letterSpacing: 0.1,
+    fontWeight: Typography.weight.bold,
+    letterSpacing: 0.2,
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  labelCompact: {
+    fontSize: Typography.size.bodySm,
   },
   disabled: {
     opacity: 0.45,
   },
-});
-
-const variantStyles: Record<ButtonVariant, ViewStyle> = {
-  primary: {
-    backgroundColor: Colors.primary,
-    borderWidth: 1,
-    borderColor: Colors.primaryHover,
-  },
-  secondary: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.primary,
-  },
-  danger: {
-    backgroundColor: Colors.danger,
-    borderWidth: 1,
-    borderColor: Colors.dangerDeep,
-  },
-  ghost: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-};
-
-const pressedStyles: Record<ButtonVariant, ViewStyle> = {
-  primary: { backgroundColor: Colors.primaryHover },
-  secondary: { backgroundColor: Colors.primarySoft },
-  danger: { backgroundColor: Colors.dangerDeep },
-  ghost: { backgroundColor: Colors.surfaceMuted },
-};
-
-const labelStyles = StyleSheet.create({
-  primary: { color: Colors.textInverse },
-  secondary: { color: Colors.primary },
-  danger: { color: Colors.textInverse },
-  ghost: { color: Colors.textPrimary },
 });

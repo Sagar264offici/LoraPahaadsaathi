@@ -13,6 +13,7 @@
 
 #include <Arduino.h>
 #include <LittleFS.h>
+#include <ArduinoJson.h>
 #include <time.h>
 #if defined(ESP8266)
 #include <ESP8266WiFi.h>
@@ -195,6 +196,38 @@ static bool parsePs1Frame(const String& raw, ParsedFrame& out) {
   return out.nodeId.length() > 0;
 }
 
+static bool parseJsonSensorPacket(const String& raw, ParsedFrame& out) {
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, raw);
+  if (err) return false;
+
+  const char* nodeId = doc["node_id"] | "PS-UNO-01";
+  out.nodeId = String(nodeId);
+  out.bootId = 1;
+  out.seq = doc["sequence"] | 0UL;
+  const char* eventType = doc["event_type"] | "sensor_observation";
+  out.eventState = String(eventType);
+  out.uptimeMs = (doc["uptime_s"] | 0UL) * 1000UL;
+
+  bool sw420 = doc["sensor"]["sw420_trigger"] | false;
+  bool motion = doc["sensor"]["motion_anomaly"] | false;
+  if (sw420 && motion) {
+    out.sensorType = "IMU_VIBRATION";
+  } else if (sw420) {
+    out.sensorType = "SW420";
+  } else if (motion) {
+    out.sensorType = "MPU6050";
+  } else {
+    out.sensorType = "HEARTBEAT";
+  }
+
+  int az = doc["sensor"]["mpu6050_mg"]["z"] | 1000;
+  out.readingVal = String(az);
+  out.readingUnit = "mg";
+  out.rawLine = raw;
+  return out.nodeId.length() > 0;
+}
+
 static bool isDuplicatePacket(const ParsedFrame& f) {
   for (size_t i = 0; i < dedupCount; i++) {
     if (dedupTable[i].nodeId == f.nodeId) {
@@ -244,7 +277,11 @@ static bool appendEventToQueue(const ParsedFrame& p, const String& receivedAtIso
   jsonLine += "\"observed_at\":\"" + receivedAtIso + "\",";
   jsonLine += "\"received_at\":\"" + receivedAtIso + "\",";
   jsonLine += "\"integrity_status\":\"VALID\",";
-  jsonLine += "\"raw_payload\":{\"frame\":\"" + p.rawLine + "\",\"protocol\":\"PS1\"}";
+  if (p.rawLine.startsWith("{")) {
+    jsonLine += "\"raw_payload\":" + p.rawLine;
+  } else {
+    jsonLine += "\"raw_payload\":{\"frame\":\"" + p.rawLine + "\",\"protocol\":\"PS1\"}";
+  }
   jsonLine += "}";
 
   File f = LittleFS.open(QUEUE_FILE_PATH, "a");
@@ -424,9 +461,25 @@ static void ensureWifiAndTime() {
   WiFi.begin(activeWifiSsid.c_str(), activeWifiPass.c_str());
 }
 
+static void gatewayBuzzer(uint8_t count, uint16_t onMs = 80, uint16_t offMs = 50) {
+#if defined(ENABLE_BUZZER) && ENABLE_BUZZER
+  for (uint8_t i = 0; i < count; i++) {
+    digitalWrite(GATEWAY_BUZZER_PIN, HIGH);
+    delay(onMs);
+    digitalWrite(GATEWAY_BUZZER_PIN, LOW);
+    if (i + 1 < count) delay(offMs);
+  }
+#endif
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
+#if defined(ENABLE_BUZZER) && ENABLE_BUZZER
+  pinMode(GATEWAY_BUZZER_PIN, OUTPUT);
+  digitalWrite(GATEWAY_BUZZER_PIN, LOW);
+  gatewayBuzzer(1, 100, 0); // Startup confirmation chime
+#endif
 #if defined(ESP8266)
   Serial.println("\n=== PahaadSaathi ESP8266 + HC-12 Gateway ===");
   LittleFSConfig fsConfig;
@@ -470,13 +523,25 @@ void loop() {
     if (c == '\n') {
       if (rxBuffer.length() > 0) {
         ParsedFrame frame;
-        if (parsePs1Frame(rxBuffer, frame)) {
+        bool valid = false;
+        if (rxBuffer.startsWith("{")) {
+          valid = parseJsonSensorPacket(rxBuffer, frame);
+        } else {
+          valid = parsePs1Frame(rxBuffer, frame);
+        }
+
+        if (valid) {
           if (isDuplicatePacket(frame)) {
             Serial.printf("DUP packet %s seq=%lu -> ACK DUP\n", frame.nodeId.c_str(), (unsigned long)frame.seq);
             sendAck(frame.nodeId, frame.bootId, frame.seq, "DUP");
           } else {
             String ts = currentIsoTimestamp();
             if (appendEventToQueue(frame, ts)) {
+              if (frame.eventState == "combined_sensor_event" || frame.sensorType == "IMU_VIBRATION") {
+                gatewayBuzzer(3, 100, 50); // Urgent hazard alert
+              } else {
+                gatewayBuzzer(1, 80, 0);   // Normal event reception beep
+              }
               Serial.printf(
                 "RX %s (%s) seq=%lu state=%s val=%s -> ACK OK\n",
                 frame.nodeId.c_str(),
@@ -493,7 +558,7 @@ void loop() {
         }
         rxBuffer = "";
       }
-    } else if (rxBuffer.length() < 160) {
+    } else if (rxBuffer.length() < 512) {
       rxBuffer += c;
     } else {
       rxBuffer = "";

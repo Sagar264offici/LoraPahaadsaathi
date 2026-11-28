@@ -22,6 +22,12 @@ static const uint32_t HC12_BAUD = 9600;
 static const uint8_t SW420_PIN = 2;
 static const uint8_t SW420_ACTIVE_STATE = HIGH;
 
+// Audible Alert Buzzer on Arduino UNO (Digital D8)
+// Use D8 for the buzzer signal and share Arduino GND.
+#define ENABLE_BUZZER 1
+static const uint8_t BUZZER_PIN = 8;
+static const bool BUZZER_IS_PASSIVE = false; // Set true for a passive piezo buzzer.
+
 // MPU6050 I2C (A4=SDA, A5=SCL, AD0=GND -> 0x68)
 #define ENABLE_MPU6050 1
 static const uint8_t MPU6050_ADDR = 0x68;

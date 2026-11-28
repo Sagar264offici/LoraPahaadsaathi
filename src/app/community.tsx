@@ -1,17 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppText as Text } from '@/components/ui/AppText';
 import {
   Image,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { AlertTriangle, Sparkles, Users } from 'lucide-react-native';
-import { Colors, IconSizes, Radii, Spacing, Typography } from '@/theme/tokens';
+import { MapPin, FileText, Users } from 'lucide-react-native';
+import { IconSizes, Spacing, Typography } from '@/theme/tokens';
 import { COMMUNITY_HAZARD_CATEGORIES, categoryLabel } from '@/constants/hazards';
 import {
   CommunityReportBundle,
@@ -20,16 +20,21 @@ import {
 } from '@/features/reporting/reportingService';
 import { getQueuedReports, QueuedReportPayload } from '@/lib/storage/sqliteStore';
 import { usePahaadSaathiSession } from '@/hooks/usePahaadSaathiData';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { ContentSection } from '@/components/ui/ContentSection';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
 import { BottomTabBar } from '@/components/navigation/BottomTabBar';
+import { ThemeColors, useTheme } from '@/theme/ThemeContext';
 import { formatCoords, formatRelativeTime } from '@/utils/formatting';
 
 export default function CommunityReportsScreen() {
   const router = useRouter();
   const { profile } = usePahaadSaathiSession();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
+
   const [bundles, setBundles] = useState<CommunityReportBundle[]>([]);
   const [queued, setQueued] = useState<QueuedReportPayload[]>([]);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
@@ -69,121 +74,135 @@ export default function CommunityReportsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Community Fallback Reports</Text>
-          <Text style={styles.headerSub}>Supporting observations & gap coverage</Text>
-        </View>
-        <Button
-          label="Report"
-          onPress={() => router.push('/report' as any)}
-          size="compact"
-          icon={<AlertTriangle size={IconSizes.xs} color={Colors.textInverse} />}
-        />
-      </View>
+      <ScreenHeader
+        title="Community reports"
+        subtitle="Observations submitted by the public"
+        actions={<Button label="Report a hazard" onPress={() => router.push('/report')} size="compact" />}
+      />
 
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={Colors.primary} />}
+        refreshControl={
+          <RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.primary} />
+        }
       >
         {/* Local Offline Queue Items */}
         {queued.length > 0 ? (
-          <SurfaceCard tone="warning" style={{ marginBottom: Spacing.md }}>
+          <ContentSection tone="warning" style={{ marginBottom: Spacing.md }}>
             <StatusBadge label={`${queued.length} QUEUED LOCALLY (UNSYNCED)`} tone="warning" />
             {queued.map((q) => (
               <Text key={q.clientIdempotencyKey} style={styles.queuedLine}>
                 • {categoryLabel(q.reportCategory)}: {q.originalDescription}
               </Text>
             ))}
-          </SurfaceCard>
+          </ContentSection>
         ) : null}
 
         {/* Category Filter */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
-          <Pressable
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterScroll}
+          contentContainerStyle={{ paddingVertical: 2 }}
+        >
+          <AnimatedPressable
             onPress={() => setSelectedCat('ALL')}
             style={[styles.filterChip, selectedCat === 'ALL' && styles.filterChipActive]}
           >
-            <Text style={[styles.filterText, selectedCat === 'ALL' && styles.filterTextActive]}>All</Text>
-          </Pressable>
+            <Text style={[styles.filterText, selectedCat === 'ALL' && styles.filterTextActive]}>
+              All
+            </Text>
+          </AnimatedPressable>
           {COMMUNITY_HAZARD_CATEGORIES.map((c) => {
             const active = selectedCat === c.id;
             return (
-              <Pressable
+              <AnimatedPressable
                 key={c.id}
                 onPress={() => setSelectedCat(c.id)}
                 style={[styles.filterChip, active && styles.filterChipActive]}
               >
-                <Text style={[styles.filterText, active && styles.filterTextActive]}>{c.label}</Text>
-              </Pressable>
+                <Text style={[styles.filterText, active && styles.filterTextActive]}>
+                  {c.label}
+                </Text>
+              </AnimatedPressable>
             );
           })}
         </ScrollView>
 
         {filtered.length === 0 ? (
           <EmptyState
-            icon={<Users size={IconSizes.lg} color={Colors.textTertiary} />}
+            icon={<Users size={IconSizes.lg} color={colors.textTertiary} />}
             title="No Community Reports"
             description="When travellers submit fallback hazard reports in uncovered segments, they appear here."
           />
         ) : (
           filtered.map(({ report, aiAnalysis }) => (
-            <SurfaceCard key={report.id} style={{ marginBottom: Spacing.sm }}>
-              <View style={styles.cardTop}>
-                <StatusBadge
-                  label={report.moderationStatus.replace(/_/g, ' ')}
-                  tone={report.moderationStatus === 'APPROVED' ? 'safe' : 'warning'}
-                />
-                <Text style={styles.timeText}>{formatRelativeTime(report.createdAt)}</Text>
-              </View>
-
-              <Text style={styles.catLabel}>{categoryLabel(report.reportCategory)}</Text>
-              <Text style={styles.descText}>{report.originalDescription}</Text>
-              <Text style={styles.locText}>
-                {report.locationLabel || formatCoords(report.latitude, report.longitude)}
-              </Text>
-
-              {signedUrls[report.id] ? (
-                <Image
-                  source={{ uri: signedUrls[report.id] }}
-                  style={styles.photo}
-                  resizeMode="cover"
-                />
-              ) : report.visibilityStatus === 'BLURRED_PREVIEW' ? (
-                <SurfaceCard tone="muted" padding="sm" style={{ marginTop: Spacing.xs }}>
-                  <Text style={styles.blurredNotice}>
-                    Sensitive photograph hidden from public preview; original retained for authorized responders.
-                  </Text>
-                </SurfaceCard>
-              ) : null}
-
-              {aiAnalysis && aiAnalysis.analysisStatus === 'COMPLETED' ? (
-                <SurfaceCard tone="muted" padding="sm" style={{ marginTop: Spacing.xs }}>
-                  <View style={styles.aiHeader}>
-                    <Sparkles size={13} color={Colors.info} />
-                    <Text style={styles.aiTitle}>
-                      AI-ASSISTED OBSERVATION (UNVERIFIED · {Math.round(aiAnalysis.confidence * 100)}%)
-                    </Text>
-                  </View>
-                  <Text style={styles.aiDetail}>
-                    Detected: {aiAnalysis.structuredResult.detected_objects.join(', ') || 'none'} ·{' '}
-                    {aiAnalysis.structuredResult.uncertainty_notes}
-                  </Text>
-                </SurfaceCard>
-              ) : null}
-
-              {report.linkedIncidentId ? (
-                <View style={{ marginTop: Spacing.xs }}>
-                  <Button
-                    label="View Linked Incident"
-                    onPress={() => router.push(`/incident/${report.linkedIncidentId}` as any)}
-                    variant="secondary"
-                    size="compact"
+            <View
+              key={report.id}
+            >
+              <ContentSection style={{ marginBottom: Spacing.sm }}>
+                <View style={styles.cardTop}>
+                  <StatusBadge
+                    label={report.moderationStatus.replace(/_/g, ' ')}
+                    tone={report.moderationStatus === 'APPROVED' ? 'safe' : 'warning'}
                   />
+                  <Text style={styles.timeText}>{formatRelativeTime(report.createdAt)}</Text>
                 </View>
-              ) : null}
-            </SurfaceCard>
+
+                <Text style={styles.catLabel}>{categoryLabel(report.reportCategory)}</Text>
+                <Text style={styles.descText}>{report.originalDescription}</Text>
+
+                <View style={styles.locRow}>
+                  <MapPin size={12} color={colors.textTertiary} />
+                  <Text style={styles.locText} numberOfLines={1}>
+                    {report.locationLabel || formatCoords(report.latitude, report.longitude)}
+                  </Text>
+                </View>
+
+                {signedUrls[report.id] ? (
+                  <Image
+                    accessibilityLabel="Community hazard photograph"
+                    source={{ uri: signedUrls[report.id] }}
+                    style={styles.photo}
+                    resizeMode="cover"
+                  />
+                ) : report.visibilityStatus === 'BLURRED_PREVIEW' ? (
+                  <ContentSection tone="muted" padding="sm" style={{ marginTop: Spacing.xs }}>
+                    <Text style={styles.blurredNotice}>
+                      Sensitive photograph hidden from public preview; original retained for authorized responders.
+                    </Text>
+                  </ContentSection>
+                ) : null}
+
+                {aiAnalysis && aiAnalysis.analysisStatus === 'COMPLETED' ? (
+                  <ContentSection tone="info" padding="sm" style={{ marginTop: Spacing.xs }}>
+                    <View style={styles.aiHeader}>
+                      <FileText size={13} color={colors.info} />
+                      <Text style={styles.aiTitle}>
+                        AI-ASSISTED OBSERVATION (UNVERIFIED ·{' '}
+                        {Math.round(aiAnalysis.confidence * 100)}%)
+                      </Text>
+                    </View>
+                    <Text style={styles.aiDetail}>
+                      Detected: {aiAnalysis.structuredResult.detected_objects.join(', ') || 'none'} ·{' '}
+                      {aiAnalysis.structuredResult.uncertainty_notes}
+                    </Text>
+                  </ContentSection>
+                ) : null}
+
+                {report.linkedIncidentId ? (
+                  <View style={{ marginTop: Spacing.sm }}>
+                    <Button
+                      label="View Linked Incident"
+                      onPress={() => router.push(`/incident/${report.linkedIncidentId}` as any)}
+                      variant="secondary"
+                      size="compact"
+                    />
+                  </View>
+                ) : null}
+              </ContentSection>
+            </View>
           ))
         )}
       </ScrollView>
@@ -193,44 +212,99 @@ export default function CommunityReportsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  headerTitle: { fontSize: Typography.size.subhead, fontWeight: Typography.weight.bold, color: Colors.textPrimary },
-  headerSub: { fontSize: Typography.size.caption, color: Colors.textSecondary },
-  scroll: { flex: 1 },
-  content: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  queuedLine: { fontSize: Typography.size.caption, color: Colors.textPrimary, marginTop: 4 },
-  filterScroll: { marginBottom: Spacing.sm },
-  filterChip: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    borderRadius: Radii.sm,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    marginRight: Spacing.xs,
-  },
-  filterChipActive: { backgroundColor: Colors.primarySoft, borderColor: Colors.primary },
-  filterText: { fontSize: Typography.size.caption, color: Colors.textSecondary },
-  filterTextActive: { color: Colors.primary, fontWeight: Typography.weight.bold },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  timeText: { fontSize: Typography.size.caption, color: Colors.textTertiary },
-  catLabel: { fontSize: Typography.size.subhead, fontWeight: Typography.weight.bold, color: Colors.textPrimary },
-  descText: { fontSize: Typography.size.bodySm, color: Colors.textPrimary, marginTop: 4 },
-  locText: { fontSize: Typography.size.caption, color: Colors.textSecondary, marginTop: 4 },
-  photo: { width: '100%', height: 180, borderRadius: Radii.sm, marginTop: Spacing.xs, backgroundColor: Colors.surfaceMuted },
-  blurredNotice: { fontSize: Typography.size.caption, color: Colors.textSecondary },
-  aiHeader: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 2 },
-  aiTitle: { fontSize: Typography.size.micro, fontWeight: Typography.weight.bold, color: Colors.info },
-  aiDetail: { fontSize: Typography.size.caption, color: Colors.textSecondary },
-});
+function createStyles(colors: ThemeColors, _isDark: boolean) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    scroll: { flex: 1 },
+    content: { width: '100%', maxWidth: 1120, alignSelf: 'center', padding: Spacing.md, paddingBottom: Spacing.xl },
+    queuedLine: {
+      fontSize: Typography.size.caption,
+      color: colors.textPrimary,
+      marginTop: 6,
+    },
+    filterScroll: { marginBottom: Spacing.md },
+    filterChip: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 9999,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surface,
+      marginRight: Spacing.xs,
+    },
+    filterChipActive: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    filterText: {
+      fontSize: Typography.size.caption,
+      color: colors.textSecondary,
+      fontWeight: Typography.weight.medium,
+    },
+    filterTextActive: {
+      color: colors.primary,
+      fontWeight: Typography.weight.bold,
+    },
+    cardTop: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    timeText: {
+      fontFamily: Typography.fontFamily.mono,
+      fontSize: 11,
+      color: colors.textTertiary,
+    },
+    catLabel: {
+      fontSize: Typography.size.subhead,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+    },
+    descText: {
+      fontSize: Typography.size.bodySm,
+      lineHeight: 20,
+      color: colors.textPrimary,
+      marginTop: 4,
+    },
+    locRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginTop: 8,
+    },
+    locText: {
+      fontSize: Typography.size.caption,
+      color: colors.textSecondary,
+      flex: 1,
+    },
+    photo: {
+      width: '100%',
+      height: 190,
+      borderRadius: 12,
+      marginTop: Spacing.sm,
+      backgroundColor: colors.surfaceInset,
+    },
+    blurredNotice: {
+      fontSize: Typography.size.caption,
+      color: colors.textSecondary,
+    },
+    aiHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginBottom: 3,
+    },
+    aiTitle: {
+      fontSize: 10,
+      fontWeight: Typography.weight.bold,
+      color: colors.info,
+      letterSpacing: 0.4,
+    },
+    aiDetail: {
+      fontSize: Typography.size.caption,
+      color: colors.textSecondary,
+      lineHeight: 17,
+    },
+  });
+}

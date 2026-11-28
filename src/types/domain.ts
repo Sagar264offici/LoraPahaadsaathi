@@ -71,6 +71,13 @@ export interface SensorEvent {
   receivedAt: string;
   integrityStatus: IntegrityStatus;
   createdAt: string;
+  sw420Triggered?: boolean;
+  motionAnomaly?: boolean;
+  mpu6050Ok?: boolean;
+  acceleration?: { x: number; y: number; z: number } | null;
+  gyroscope?: { x: number; y: number; z: number } | null;
+  firmwareVersion?: string;
+  verificationStatus?: 'RECEIVED' | 'UNDER_REVIEW' | 'CORROBORATED' | 'CONFIRMED' | 'DISMISSED' | 'RESOLVED';
 }
 
 export type IncidentSource = 'HARDWARE_SENSOR' | 'COMMUNITY_REPORT' | 'AUTHORITY_MANUAL';

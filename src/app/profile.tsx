@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AppText as Text } from '@/components/ui/AppText';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { LogOut, Radio, Shield, UserCheck } from 'lucide-react-native';
-import { Colors, IconSizes, Spacing, Typography } from '@/theme/tokens';
+import { LogOut, Moon, Radio, Shield, Sun, UserCheck } from 'lucide-react-native';
+import { IconSizes, Spacing, Typography } from '@/theme/tokens';
 import { useOperationalFeed, usePahaadSaathiSession } from '@/hooks/usePahaadSaathiData';
 import {
   isStaffRole,
@@ -12,19 +14,23 @@ import {
   signUpCitizen,
   updateOwnProfile,
 } from '@/features/auth/authService';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { ContentSection } from '@/components/ui/ContentSection';
 import { TextField } from '@/components/ui/TextField';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { SectionHeader } from '@/components/ui/SectionHeader';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { ThemeColors, useTheme } from '@/theme/ThemeContext';
 import { BottomTabBar } from '@/components/navigation/BottomTabBar';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { profile, authLoading, reloadProfile } = usePahaadSaathiSession();
   const { pendingQueueCount, isOnline } = useOperationalFeed(profile?.id);
+  const { colors, isDark, setMode } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
 
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState(profile?.fullName ?? '');
@@ -64,7 +70,7 @@ export default function ProfileScreen() {
         const res = await signUpCitizen({ email, password, fullName, phone });
         if (res.needsEmailConfirmation) {
           Alert.alert('Verification Sent', 'Confirm your email link, then sign in.');
-          setMode('signin');
+          setAuthMode('signin');
         } else {
           await reloadProfile();
         }
@@ -107,26 +113,58 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Account & Access</Text>
-        <StatusBadge label={isOnline ? 'ONLINE' : 'OFFLINE'} tone={isOnline ? 'safe' : 'danger'} />
-      </View>
+      <ScreenHeader
+        title="Account"
+        actions={<StatusBadge label={isOnline ? 'Online' : 'Offline'} tone={isOnline ? 'safe' : 'warning'} />}
+      />
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
         {authLoading ? (
-          <SurfaceCard>
+          <ContentSection style={{ marginBottom: Spacing.md }}>
             <Text style={styles.mutedText}>Checking Supabase authentication session...</Text>
-          </SurfaceCard>
+          </ContentSection>
         ) : !profile ? (
-          <SurfaceCard>
+          <ContentSection style={{ marginBottom: Spacing.md }}>
             <View style={styles.authHeader}>
-              <Shield size={IconSizes.md} color={Colors.primary} />
-              <Text style={styles.authTitle}>
-                {mode === 'signin' ? 'Sign In to PahaadSaathi' : 'Create Citizen Account'}
-              </Text>
+              <View style={styles.authIconBox}>
+                <Shield size={IconSizes.md} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.authTitle}>
+                  {mode === 'signin' ? 'Sign In to PahaadSaathi' : 'Create Citizen Account'}
+                </Text>
+                <Text style={styles.authTagline}>Verified field reporting & operations</Text>
+              </View>
             </View>
+
+            {/* Segmented Mode Switcher */}
+            <View style={styles.segmentedBar}>
+              <AnimatedPressable
+                onPress={() => {
+                  setErrorMsg(null);
+                  setAuthMode('signin');
+                }}
+                style={[styles.segmentBtn, mode === 'signin' && styles.segmentBtnActive]}
+              >
+                <Text style={[styles.segmentText, mode === 'signin' && styles.segmentTextActive]}>
+                  Sign In
+                </Text>
+              </AnimatedPressable>
+              <AnimatedPressable
+                onPress={() => {
+                  setErrorMsg(null);
+                  setAuthMode('signup');
+                }}
+                style={[styles.segmentBtn, mode === 'signup' && styles.segmentBtnActive]}
+              >
+                <Text style={[styles.segmentText, mode === 'signup' && styles.segmentTextActive]}>
+                  Sign Up
+                </Text>
+              </AnimatedPressable>
+            </View>
+
             <Text style={styles.authSubtitle}>
-              Authentication is required to submit geotagged community reports. Privileged responder and dispatcher roles are provisioned only by database administrators.
+              Authentication is required to submit geotagged community reports. Privileged responder and dispatcher roles are provisioned by system administrators.
             </Text>
 
             {mode === 'signup' ? (
@@ -170,24 +208,13 @@ export default function ProfileScreen() {
               onPress={handleAuth}
               loading={busy}
             />
-            <View style={{ marginTop: Spacing.sm }}>
-              <Button
-                label={mode === 'signin' ? 'Need an account? Sign Up' : 'Already registered? Sign In'}
-                onPress={() => {
-                  setErrorMsg(null);
-                  setMode(mode === 'signin' ? 'signup' : 'signin');
-                }}
-                variant="ghost"
-                size="compact"
-              />
-            </View>
-          </SurfaceCard>
+          </ContentSection>
         ) : (
           <>
-            <SurfaceCard style={{ marginBottom: Spacing.md }}>
+            <ContentSection style={{ marginBottom: Spacing.md }}>
               <View style={styles.profileTop}>
                 <View style={styles.avatarIcon}>
-                  <UserCheck size={IconSizes.md} color={Colors.primary} />
+                  <UserCheck size={IconSizes.md} color={colors.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.profileName}>{profile.fullName}</Text>
@@ -203,14 +230,14 @@ export default function ProfileScreen() {
                   <Button
                     label="Open Central Operations HQ"
                     onPress={() => router.push('/ops' as any)}
-                    icon={<Radio size={IconSizes.sm} color={Colors.textInverse} />}
+                    icon={<Radio size={IconSizes.sm} color="#FFFFFF" />}
                   />
                 </View>
               ) : null}
-            </SurfaceCard>
+            </ContentSection>
 
             <SectionHeader title="Profile Details" />
-            <SurfaceCard style={{ marginBottom: Spacing.md }}>
+            <ContentSection style={{ marginBottom: Spacing.md }}>
               <TextField label="Full Name" value={fullName} onChangeText={setFullName} />
               <TextField
                 label="Emergency Contact Phone"
@@ -220,26 +247,71 @@ export default function ProfileScreen() {
                 placeholder="+91..."
               />
               {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
-              <Button label="Save Profile" onPress={handleSaveProfile} loading={busy} variant="secondary" />
-            </SurfaceCard>
+              <Button
+                label="Save Profile"
+                onPress={handleSaveProfile}
+                loading={busy}
+                variant="secondary"
+              />
+            </ContentSection>
+          </>
+        )}
 
+        {/* Display Theme Picker (Available Signed In or Out) */}
+        <SectionHeader title="Appearance" />
+        <ContentSection style={{ marginBottom: Spacing.md }}>
+          <View style={styles.themeOptions}>
+            <AnimatedPressable
+              onPress={() => setMode('dark')}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: isDark }}
+              style={[styles.themeOption, isDark && styles.themeOptionActive]}
+            >
+              <Moon size={16} color={isDark ? colors.primary : colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.themeTitle, isDark && { color: colors.primary }]}>
+                  Dark
+                </Text>
+              </View>
+            </AnimatedPressable>
+
+            <AnimatedPressable
+              onPress={() => setMode('light')}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: !isDark }}
+              style={[styles.themeOption, !isDark && styles.themeOptionActive]}
+            >
+              <Sun size={16} color={!isDark ? colors.primary : colors.textSecondary} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.themeTitle, !isDark && { color: colors.primary }]}>
+                  Light
+                </Text>
+              </View>
+            </AnimatedPressable>
+          </View>
+        </ContentSection>
+
+        {profile ? (
+          <>
             <SectionHeader title="Offline Sync & Notifications" />
-            <SurfaceCard style={{ marginBottom: Spacing.md }}>
-              <Text style={styles.infoLine}>Queued offline reports awaiting upload: {pendingQueueCount}</Text>
-              <Text style={styles.infoNote}>
-                Note: Remote push notifications via APNs/FCM require a development/production EAS build outside Expo Go. In-app Realtime alerts remain active whenever connected.
+            <ContentSection style={{ marginBottom: Spacing.md }}>
+              <Text style={styles.infoLine}>
+                Queued offline reports awaiting upload: {pendingQueueCount}
               </Text>
-            </SurfaceCard>
+              <Text style={styles.infoNote}>
+                Remote push notifications via APNs/FCM require a production native build. Live Supabase Realtime alerts remain active whenever connected.
+              </Text>
+            </ContentSection>
 
             <Button
               label="Sign Out"
               onPress={handleSignOut}
-              variant="ghost"
+              variant="secondary"
               loading={busy}
-              icon={<LogOut size={IconSizes.sm} color={Colors.textPrimary} />}
+              icon={<LogOut size={IconSizes.sm} color={colors.danger} />}
             />
           </>
-        )}
+        ) : null}
       </ScrollView>
 
       <BottomTabBar role={profile?.role} />
@@ -247,76 +319,132 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  headerTitle: {
-    fontSize: Typography.size.title,
-    fontWeight: Typography.weight.bold,
-    color: Colors.textPrimary,
-  },
-  scroll: { flex: 1 },
-  content: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  mutedText: { fontSize: Typography.size.bodySm, color: Colors.textSecondary },
-  authHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    marginBottom: Spacing.xs,
-  },
-  authTitle: {
-    fontSize: Typography.size.title,
-    fontWeight: Typography.weight.bold,
-    color: Colors.textPrimary,
-  },
-  authSubtitle: {
-    fontSize: Typography.size.bodySm,
-    lineHeight: Typography.lineHeight.bodySm,
-    color: Colors.textSecondary,
-    marginBottom: Spacing.md,
-  },
-  errorText: {
-    fontSize: Typography.size.bodySm,
-    color: Colors.danger,
-    marginBottom: Spacing.sm,
-  },
-  profileTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  avatarIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 8,
-    backgroundColor: Colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  profileName: {
-    fontSize: Typography.size.subhead,
-    fontWeight: Typography.weight.bold,
-    color: Colors.textPrimary,
-    marginBottom: 4,
-  },
-  infoLine: {
-    fontSize: Typography.size.bodySm,
-    fontWeight: Typography.weight.semibold,
-    color: Colors.textPrimary,
-    marginBottom: 6,
-  },
-  infoNote: {
-    fontSize: Typography.size.caption,
-    lineHeight: Typography.lineHeight.caption,
-    color: Colors.textSecondary,
-  },
-});
+function createStyles(colors: ThemeColors, _isDark: boolean) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    scroll: { flex: 1 },
+    content: { width: '100%', maxWidth: 1120, alignSelf: 'center', padding: Spacing.md, paddingBottom: Spacing.xl },
+    mutedText: { fontSize: Typography.size.bodySm, color: colors.textSecondary },
+    authHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.sm,
+      marginBottom: Spacing.md,
+    },
+    authIconBox: {
+      width: 42,
+      height: 42,
+      borderRadius: 12,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.primaryBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    authTitle: {
+      fontSize: Typography.size.subhead,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+    },
+    authTagline: {
+      fontSize: 11,
+      color: colors.textSecondary,
+      marginTop: 1,
+    },
+    segmentedBar: {
+      flexDirection: 'row',
+      backgroundColor: colors.surfaceInset,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      padding: 4,
+      marginBottom: Spacing.md,
+      gap: 4,
+    },
+    segmentBtn: {
+      flex: 1,
+      paddingVertical: 8,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    segmentBtnActive: {
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+    },
+    segmentText: {
+      fontSize: Typography.size.caption,
+      fontWeight: Typography.weight.semibold,
+      color: colors.textSecondary,
+    },
+    segmentTextActive: {
+      color: colors.primary,
+      fontWeight: Typography.weight.bold,
+    },
+    authSubtitle: {
+      fontSize: Typography.size.caption,
+      lineHeight: 18,
+      color: colors.textSecondary,
+      marginBottom: Spacing.md,
+    },
+    errorText: {
+      fontSize: Typography.size.bodySm,
+      color: colors.danger,
+      marginBottom: Spacing.sm,
+    },
+    profileTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.sm,
+    },
+    avatarIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: 14,
+      backgroundColor: colors.primarySoft,
+      borderWidth: 1,
+      borderColor: colors.primaryBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    profileName: {
+      fontSize: Typography.size.subhead,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+      marginBottom: 4,
+    },
+    themeOptions: {
+      gap: Spacing.xs,
+    },
+    themeOption: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      padding: Spacing.sm,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    themeOptionActive: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    themeTitle: {
+      fontSize: Typography.size.caption,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+    },
+    infoLine: {
+      fontSize: Typography.size.bodySm,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+      marginBottom: 6,
+    },
+    infoNote: {
+      fontSize: Typography.size.caption,
+      lineHeight: 18,
+      color: colors.textSecondary,
+    },
+  });
+}

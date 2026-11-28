@@ -1,6 +1,9 @@
-import React from 'react';
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { Colors, ControlHeights, Radii, Spacing, Typography } from '@/theme/tokens';
+import React, { useState } from 'react';
+import { CircleAlert } from 'lucide-react-native';
+import { AppText as Text } from '@/components/ui/AppText';
+import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { ControlHeights, FontFamily, Radii, Spacing, Typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeContext';
 
 interface TextFieldProps extends TextInputProps {
   label: string;
@@ -14,26 +17,54 @@ export function TextField({
   errorText,
   style,
   multiline,
+  onFocus,
+  onBlur,
   ...props
 }: TextFieldProps) {
+  const { colors } = useTheme();
+  const [focused, setFocused] = useState(false);
+
+  const borderColor = errorText
+    ? colors.danger
+    : focused
+      ? colors.primary
+      : colors.borderStrong;
+
   return (
     <View style={styles.group}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, { color: colors.textSecondary }]}>{label}</Text>
       <TextInput
-        placeholderTextColor={Colors.textTertiary}
+        accessibilityLabel={label}
+        {...(errorText ? { 'aria-invalid': true } : {})}
+        placeholderTextColor={colors.textTertiary}
         multiline={multiline}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
         style={[
           styles.input,
+          {
+            backgroundColor: colors.inputBg,
+            borderColor,
+            color: colors.textPrimary,
+          },
           multiline && styles.multiline,
-          errorText ? styles.inputError : null,
           style,
         ]}
         {...props}
       />
       {errorText ? (
-        <Text style={styles.errorText}>{errorText}</Text>
+        <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+          <CircleAlert size={14} color={colors.danger} />
+          <Text style={[styles.errorText, { color: colors.danger }]}>{errorText}</Text>
+        </View>
       ) : helperText ? (
-        <Text style={styles.helperText}>{helperText}</Text>
+        <Text style={[styles.helperText, { color: colors.textTertiary }]}>{helperText}</Text>
       ) : null}
     </View>
   );
@@ -41,43 +72,36 @@ export function TextField({
 
 const styles = StyleSheet.create({
   group: {
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   label: {
-    fontSize: Typography.size.micro,
+    fontSize: 10,
     fontWeight: Typography.weight.bold,
-    color: Colors.textSecondary,
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
     textTransform: 'uppercase',
-    marginBottom: Spacing.xxs,
+    marginBottom: 6,
   },
   input: {
     minHeight: ControlHeights.standard,
-    backgroundColor: Colors.surface,
     borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radii.sm,
+    borderRadius: Radii.md,
+    fontFamily: FontFamily.body,
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     fontSize: Typography.size.body,
-    color: Colors.textPrimary,
   },
   multiline: {
     minHeight: 96,
     textAlignVertical: 'top',
     paddingTop: Spacing.sm,
   },
-  inputError: {
-    borderColor: Colors.danger,
-  },
   helperText: {
     fontSize: Typography.size.caption,
-    color: Colors.textTertiary,
-    marginTop: Spacing.xxs,
+    marginTop: 4,
   },
+  error: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xs, marginTop: 4 },
   errorText: {
+    flex: 1,
     fontSize: Typography.size.caption,
-    color: Colors.danger,
-    marginTop: Spacing.xxs,
   },
 });

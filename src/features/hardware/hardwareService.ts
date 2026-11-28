@@ -86,6 +86,11 @@ export function mapSensorNodeRow(row: Record<string, any>): SensorNode {
 }
 
 export function mapSensorEventRow(row: Record<string, any>): SensorEvent {
+  const raw = (row.raw_payload || {}) as Record<string, any>;
+  const sensorObj = raw.sensor || {};
+  const mpuMg = sensorObj.mpu6050_mg || raw.mpu6050_mg;
+  const gyroDps = sensorObj.gyro_dps || raw.gyro_dps;
+
   return {
     id: String(row.id),
     gatewayId: String(row.gateway_id),
@@ -96,13 +101,20 @@ export function mapSensorEventRow(row: Record<string, any>): SensorEvent {
     eventType: String(row.event_type),
     readingValue: row.reading_value !== null && row.reading_value !== undefined ? Number(row.reading_value) : null,
     readingUnit: row.reading_unit ?? null,
-    rawPayload: (row.raw_payload || {}) as Record<string, unknown>,
+    rawPayload: raw,
     latitude: Number(row.latitude),
     longitude: Number(row.longitude),
     observedAt: String(row.observed_at),
     receivedAt: String(row.received_at),
     integrityStatus: row.integrity_status,
     createdAt: String(row.created_at),
+    // Normalized sensor telemetry
+    sw420Triggered: sensorObj.sw420_trigger ?? (row.sensor_type === 'SW420'),
+    motionAnomaly: sensorObj.motion_anomaly ?? (row.sensor_type === 'MPU6050' || row.sensor_type === 'MPU6050_GYRO'),
+    mpu6050Ok: sensorObj.mpu6050_ok ?? true,
+    acceleration: mpuMg ? { x: Number(mpuMg.x ?? 0), y: Number(mpuMg.y ?? 0), z: Number(mpuMg.z ?? 1000) } : null,
+    gyroscope: gyroDps ? { x: Number(gyroDps.x ?? 0), y: Number(gyroDps.y ?? 0), z: Number(gyroDps.z ?? 0) } : null,
+    firmwareVersion: raw.firmware_version || 'v2.1',
   };
 }
 
@@ -117,9 +129,8 @@ export async function fetchHardwareOverview(): Promise<{
     supabase
       .from('sensor_events')
       .select('*')
-      .or('raw_payload->>telemetry_mode.is.null,raw_payload->>telemetry_mode.neq.BENCH')
       .order('observed_at', { ascending: false })
-      .limit(30),
+      .limit(50),
   ]);
 
   if (gwRes.error) throw gwRes.error;

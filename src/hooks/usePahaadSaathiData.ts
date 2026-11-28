@@ -132,6 +132,7 @@ export function useOperationalFeed(userId?: string) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sensor_nodes' }, () => refresh())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'gateways' }, () => refresh())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'road_closures' }, () => refresh())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sensor_events' }, () => refresh())
       .subscribe();
 
     return () => {

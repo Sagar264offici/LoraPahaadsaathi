@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import MapView, { Circle, Marker, Polyline, type Region } from 'react-native-maps';
-import { MapMarkerTokens, Colors } from '@/theme/tokens';
+import { MapMarkerTokens } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeContext';
 import {
   CommunityReport,
   Incident,
@@ -30,11 +31,13 @@ export function MountainMap({
   onSelectIncident,
   onSelectNode,
 }: MountainMapProps) {
+  const { colors, isDark } = useTheme();
   return (
     <MapView
       style={styles.map}
       initialRegion={region}
       region={region}
+      userInterfaceStyle={isDark ? 'dark' : 'light'}
       showsUserLocation
       showsCompass
     >
@@ -121,7 +124,7 @@ export function MountainMap({
       {routeGeometry.length > 1 ? (
         <Polyline
           coordinates={routeGeometry.map((pt) => ({ latitude: pt.lat, longitude: pt.lon }))}
-          strokeColor={Colors.primary}
+          strokeColor={colors.primary}
           strokeWidth={4}
         />
       ) : null}

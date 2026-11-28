@@ -22,10 +22,44 @@ static uint32_t seqNum = 0;
 static uint32_t lastHeartbeatMs = 0;
 static uint32_t lastVibrationSentMs = 0;
 static uint32_t lastMpuSampleMs = 0;
+#if defined(PAHAADSAATHI_USB_DEMO)
+static uint32_t lastMotionReportMs = 0;
+static float peakAcceleration = 0.0f;
+static float peakRotation = 0.0f;
+#else
 static uint32_t lastMpuAlertMs = 0;
 static uint32_t lastGyroAlertMs = 0;
+#endif
 static volatile uint16_t vibrationIsrCount = 0;
 static bool mpuReady = false;
+
+#if defined(ENABLE_BUZZER) && ENABLE_BUZZER
+static const uint16_t BUZZER_DURATION_MS = 2000;
+static uint32_t buzzerStartedMs = 0;
+static bool buzzerSounding = false;
+
+static void updateBuzzer() {
+  if (buzzerSounding && millis() - buzzerStartedMs >= BUZZER_DURATION_MS) {
+    buzzerSounding = false;
+    if (!BUZZER_IS_PASSIVE) digitalWrite(BUZZER_PIN, LOW);
+  }
+}
+
+static void buzzerAlert() {
+  updateBuzzer();
+  if (buzzerSounding) return;
+  buzzerStartedMs = millis();
+  buzzerSounding = true;
+  if (BUZZER_IS_PASSIVE) {
+    tone(BUZZER_PIN, 2000, BUZZER_DURATION_MS);
+  } else {
+    digitalWrite(BUZZER_PIN, HIGH);
+  }
+}
+#else
+static inline void updateBuzzer() {}
+static inline void buzzerAlert() {}
+#endif
 
 void onSw420Edge() {
   if (digitalRead(SW420_PIN) == SW420_ACTIVE_STATE) {
@@ -89,6 +123,12 @@ static bool initMpu6050() {
 #endif
 }
 
+static int16_t readMpuAxis() {
+  const uint16_t highByte = Wire.read();
+  const uint8_t lowByte = Wire.read();
+  return (int16_t)((highByte << 8) | lowByte);
+}
+
 static bool readMpuMotion(float& outDeltaMps2, float& outAngularSpeedDps) {
 #if ENABLE_MPU6050
   if (!mpuReady) return false;
@@ -98,14 +138,14 @@ static bool readMpuMotion(float& outDeltaMps2, float& outAngularSpeedDps) {
   // Read accelerometer, temperature, and gyroscope registers in one I2C transaction.
   if (Wire.requestFrom((int)MPU6050_ADDR, 14, (int)true) != 14) return false;
 
-  int16_t axRaw = (int16_t)((Wire.read() << 8) | Wire.read());
-  int16_t ayRaw = (int16_t)((Wire.read() << 8) | Wire.read());
-  int16_t azRaw = (int16_t)((Wire.read() << 8) | Wire.read());
+  int16_t axRaw = readMpuAxis();
+  int16_t ayRaw = readMpuAxis();
+  int16_t azRaw = readMpuAxis();
   Wire.read(); // TEMP_OUT_H
   Wire.read(); // TEMP_OUT_L
-  int16_t gxRaw = (int16_t)((Wire.read() << 8) | Wire.read());
-  int16_t gyRaw = (int16_t)((Wire.read() << 8) | Wire.read());
-  int16_t gzRaw = (int16_t)((Wire.read() << 8) | Wire.read());
+  int16_t gxRaw = readMpuAxis();
+  int16_t gyRaw = readMpuAxis();
+  int16_t gzRaw = readMpuAxis();
 
   const float scale = 9.80665f / 16384.0f; // +-2g full scale
   float ax = axRaw * scale;
@@ -159,6 +199,7 @@ static bool waitForAck(uint32_t expectedSeq, uint32_t timeoutMs) {
   size_t idx = 0;
   const uint32_t start = millis();
   while (millis() - start < timeoutMs) {
+    updateBuzzer();
     while (hc12.available() > 0) {
       char c = (char)hc12.read();
       if (c == '\r') continue;
@@ -230,7 +271,12 @@ static bool transmitFrameWithAck(
     }
 
     if (attempt < MAX_TX_RETRIES) {
-      delay(600 + random(0, 300));
+      const uint32_t retryStartedMs = millis();
+      const uint32_t retryDelayMs = 600 + random(0, 300);
+      while (millis() - retryStartedMs < retryDelayMs) {
+        updateBuzzer();
+        delay(1);
+      }
     }
   }
 
@@ -258,6 +304,12 @@ void setup() {
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, LOW);
 
+#if defined(ENABLE_BUZZER) && ENABLE_BUZZER
+  pinMode(BUZZER_PIN, OUTPUT);
+  digitalWrite(BUZZER_PIN, LOW);
+  // Silent at startup: buzzer only sounds when a real hazard is detected
+#endif
+
   mpuReady = initMpu6050();
   randomSeed(analogRead(A1));
   bootId = loadAndIncrementBootId();
@@ -275,7 +327,17 @@ void setup() {
 }
 
 void loop() {
+  updateBuzzer();
   const uint32_t now = millis();
+
+  // Test beep command via Serial Monitor: send 'b' or 't'
+  while (Serial.available() > 0) {
+    char cmd = (char)Serial.read();
+    if (cmd == 'b' || cmd == 'B' || cmd == 't' || cmd == 'T') {
+      Serial.println(F(">> BUZZER TEST: BEEPING! <<"));
+      buzzerAlert();
+    }
+  }
 
   // Check SW-420 vibration trigger pulses
   noInterrupts();
@@ -292,13 +354,16 @@ void loop() {
     interrupts();
 
     digitalWrite(LED_BUILTIN, HIGH);
+    buzzerAlert();
     char valBuf[12];
     snprintf(valBuf, sizeof(valBuf), "%u", sendPulses);
     const char* state = (sendPulses >= 5) ? "VIBRATION_BURST" : "VIBRATION_TRIGGERED";
     transmitFrameWithAck("SW420", state, valBuf, "pulses");
     digitalWrite(LED_BUILTIN, LOW);
     lastVibrationSentMs = millis();
+#if !defined(PAHAADSAATHI_USB_DEMO)
     lastHeartbeatMs = millis();
+#endif
   }
 
   // Sample MPU6050 dynamic acceleration and gyroscope angular speed.
@@ -307,7 +372,28 @@ void loop() {
     float deltaMps2 = 0.0f;
     float angularSpeedDps = 0.0f;
     if (readMpuMotion(deltaMps2, angularSpeedDps)) {
+#if defined(PAHAADSAATHI_USB_DEMO)
+      // Keep a short rotation or jolt visible across the app's five-second poll.
+      static bool motionWasAboveThreshold = false;
+      const bool motionAboveThreshold =
+          deltaMps2 >= MPU_DELTA_ALERT_MPS2 || angularSpeedDps >= MPU_GYRO_ALERT_DPS;
+      if (motionAboveThreshold && !motionWasAboveThreshold) buzzerAlert();
+      motionWasAboveThreshold = motionAboveThreshold;
+      peakAcceleration = max(peakAcceleration, deltaMps2);
+      peakRotation = max(peakRotation, angularSpeedDps);
+      if (now - lastMotionReportMs >= 5000UL) {
+        char value[16];
+        dtostrf(peakAcceleration, 1, 2, value);
+        transmitFrameWithAck("MPU6050", peakAcceleration >= MPU_DELTA_ALERT_MPS2 ? "ACCEL_JOLT" : "ACCEL_PEAK", value, "mps2");
+        dtostrf(peakRotation, 1, 2, value);
+        transmitFrameWithAck("MPU6050_GYRO", peakRotation >= MPU_GYRO_ALERT_DPS ? "ANGULAR_ROTATION" : "ROTATION_PEAK", value, "dps");
+        peakAcceleration = 0.0f;
+        peakRotation = 0.0f;
+        lastMotionReportMs = now;
+      }
+#else
       if (deltaMps2 >= MPU_DELTA_ALERT_MPS2 && now - lastMpuAlertMs >= MPU_COOLDOWN_MS) {
+        buzzerAlert();
         char valBuf[16];
         dtostrf(deltaMps2, 1, 2, valBuf);
         transmitFrameWithAck("MPU6050", "ACCEL_JOLT", valBuf, "mps2");
@@ -316,17 +402,19 @@ void loop() {
       }
 
       if (angularSpeedDps >= MPU_GYRO_ALERT_DPS && now - lastGyroAlertMs >= MPU_GYRO_COOLDOWN_MS) {
+        buzzerAlert();
         char valBuf[16];
         dtostrf(angularSpeedDps, 1, 2, valBuf);
         transmitFrameWithAck("MPU6050_GYRO", "ANGULAR_ROTATION", valBuf, "dps");
         lastGyroAlertMs = millis();
         lastHeartbeatMs = millis();
       }
+#endif
     }
   }
 
   // Periodic health heartbeat
-  if (now - lastHeartbeatMs >= HEARTBEAT_INTERVAL_MS) {
+  if (millis() - lastHeartbeatMs >= HEARTBEAT_INTERVAL_MS) {
     transmitFrameWithAck("HEARTBEAT", "HEARTBEAT_OK", "1", "ok");
     lastHeartbeatMs = millis();
   }

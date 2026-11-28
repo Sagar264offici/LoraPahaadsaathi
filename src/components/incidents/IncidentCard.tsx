@@ -1,9 +1,12 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppText as Text } from '@/components/ui/AppText';
+import { StyleSheet, View } from 'react-native';
 import { ChevronRight, Cpu, MapPin, Users } from 'lucide-react-native';
-import { Colors, IconSizes, Radii, Spacing, Typography } from '@/theme/tokens';
+import { IconSizes, Spacing, Typography } from '@/theme/tokens';
 import { Incident } from '@/types/domain';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { useTheme } from '@/theme/ThemeContext';
 import {
   categoryLabel,
   incidentStatusToTone,
@@ -18,26 +21,30 @@ interface IncidentCardProps {
 }
 
 export function IncidentCard({ incident, distanceMeters, onPress }: IncidentCardProps) {
+  const { colors } = useTheme();
   const isHardware = incident.incidentSource === 'HARDWARE_SENSOR';
 
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [
-        styles.card,
-        isHardware && styles.hardwareCard,
-        pressed && styles.pressed,
+      style={[
+        styles.row,
+        {
+          borderColor: colors.border,
+        },
       ]}
     >
       <View style={styles.topRow}>
-        <View style={styles.sourceTag}>
+        <View
+          style={styles.sourceTag}
+        >
           {isHardware ? (
-            <Cpu size={IconSizes.xs} color={Colors.primary} />
+            <Cpu size={IconSizes.xs} color={colors.textSecondary} />
           ) : (
-            <Users size={IconSizes.xs} color={Colors.warning} />
+            <Users size={IconSizes.xs} color={colors.textSecondary} />
           )}
-          <Text style={[styles.sourceText, { color: isHardware ? Colors.primary : Colors.warning }]}>
+          <Text style={[styles.sourceText, { color: colors.textSecondary }]}>
             {isHardware ? 'HARDWARE SENSOR' : 'COMMUNITY REPORT'}
           </Text>
         </View>
@@ -51,47 +58,41 @@ export function IncidentCard({ incident, distanceMeters, onPress }: IncidentCard
         </View>
       </View>
 
-      <Text style={styles.title} numberOfLines={2}>
+      <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={2}>
         {incident.title}
       </Text>
-      <Text style={styles.category}>
+      <Text style={[styles.category, { color: colors.textSecondary }]}>
         {categoryLabel(incident.hazardCategory)} · {incident.incidentReference}
       </Text>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { borderTopColor: colors.border }]}>
         <View style={styles.locRow}>
-          <MapPin size={IconSizes.xs} color={Colors.textTertiary} />
-          <Text style={styles.metaText} numberOfLines={1}>
+          <MapPin size={IconSizes.xs} color={colors.textTertiary} />
+          <Text style={[styles.metaText, { color: colors.textSecondary }]} numberOfLines={1}>
             {incident.locationLabel || formatCoords(incident.latitude, incident.longitude)}
           </Text>
         </View>
         <View style={styles.rightMeta}>
           {typeof distanceMeters === 'number' ? (
-            <Text style={styles.distText}>{formatDistance(distanceMeters)}</Text>
+            <Text style={[styles.distText, { color: colors.primary }]}>
+              {formatDistance(distanceMeters)}
+            </Text>
           ) : null}
-          <Text style={styles.timeText}>{formatRelativeTime(incident.createdAt)}</Text>
-          <ChevronRight size={IconSizes.sm} color={Colors.textTertiary} />
+          <Text style={[styles.timeText, { color: colors.textTertiary }]}>
+            {formatRelativeTime(incident.createdAt)}
+          </Text>
+          <ChevronRight size={IconSizes.sm} color={colors.textTertiary} />
         </View>
       </View>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: Radii.md,
+  row: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
     padding: Spacing.md,
     marginBottom: Spacing.sm,
-  },
-  hardwareCard: {
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.primary,
-  },
-  pressed: {
-    backgroundColor: Colors.surfaceTint,
   },
   topRow: {
     flexDirection: 'row',
@@ -99,14 +100,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.xs,
     marginBottom: Spacing.xs,
+    flexWrap: 'wrap',
   },
   sourceTag: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
   sourceText: {
-    fontSize: Typography.size.micro,
+    fontSize: 10,
     fontWeight: Typography.weight.bold,
     letterSpacing: 0.5,
   },
@@ -118,13 +122,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: Typography.size.subhead,
     lineHeight: Typography.lineHeight.subhead,
-    fontWeight: Typography.weight.semibold,
-    color: Colors.textPrimary,
+    fontWeight: Typography.weight.bold,
     marginBottom: 4,
   },
   category: {
     fontSize: Typography.size.caption,
-    color: Colors.textSecondary,
     marginBottom: Spacing.sm,
   },
   footer: {
@@ -132,7 +134,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderTopWidth: 1,
-    borderTopColor: Colors.border,
     paddingTop: Spacing.xs,
     gap: Spacing.xs,
   },
@@ -144,7 +145,6 @@ const styles = StyleSheet.create({
   },
   metaText: {
     fontSize: Typography.size.caption,
-    color: Colors.textSecondary,
     flex: 1,
   },
   rightMeta: {
@@ -154,11 +154,9 @@ const styles = StyleSheet.create({
   },
   distText: {
     fontSize: Typography.size.caption,
-    fontWeight: Typography.weight.semibold,
-    color: Colors.primary,
+    fontWeight: Typography.weight.bold,
   },
   timeText: {
     fontSize: Typography.size.caption,
-    color: Colors.textTertiary,
   },
 });

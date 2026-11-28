@@ -1,6 +1,8 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Colors, Spacing, Typography } from '@/theme/tokens';
+import { AppText as Text } from '@/components/ui/AppText';
+import { StyleSheet, View } from 'react-native';
+import { Spacing, Typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeContext';
 import { Button } from './Button';
 
 interface EmptyStateProps {
@@ -18,11 +20,13 @@ export function EmptyState({
   actionLabel,
   onAction,
 }: EmptyStateProps) {
+  const { colors } = useTheme();
+
   return (
     <View style={styles.container}>
-      <View style={styles.iconWrap}>{icon}</View>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.description}>{description}</Text>
+      <View style={styles.icon}>{icon}</View>
+      <Text style={[styles.title, { color: colors.textPrimary }]}>{title}</Text>
+      <Text style={[styles.description, { color: colors.textSecondary }]}>{description}</Text>
       {actionLabel && onAction ? (
         <View style={styles.actionWrap}>
           <Button label={actionLabel} onPress={onAction} variant="secondary" size="compact" />
@@ -38,26 +42,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 8,
   },
-  iconWrap: {
+  icon: {
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: Spacing.sm,
   },
   title: {
     fontSize: Typography.size.subhead,
-    fontWeight: Typography.weight.semibold,
-    color: Colors.textPrimary,
+    fontWeight: Typography.weight.bold,
     textAlign: 'center',
     marginBottom: Spacing.xxs,
   },
   description: {
     fontSize: Typography.size.bodySm,
     lineHeight: Typography.lineHeight.bodySm,
-    color: Colors.textSecondary,
     textAlign: 'center',
+    maxWidth: 320,
   },
   actionWrap: {
     marginTop: Spacing.md,

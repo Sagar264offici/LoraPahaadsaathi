@@ -1,9 +1,11 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import Constants from 'expo-constants';
-import { NativeModules, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppText as Text } from '@/components/ui/AppText';
+import { NativeModules, Platform, StyleSheet, View } from 'react-native';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
-import { Colors, Spacing, Typography } from '@/theme/tokens';
+import { ContentSection } from '@/components/ui/ContentSection';
+import { useTheme } from '@/theme/ThemeContext';
+import { Spacing, Typography } from '@/theme/tokens';
 
 type UsbPacket = {
   node: string;
@@ -32,7 +34,6 @@ function getUsbUrl() {
   }
   if (Platform.OS === 'web') return usbPath;
 
-  // The native bundle and telemetry are served by the same Metro host.
   const host = Constants.expoConfig?.hostUri;
   const scriptUrl = NativeModules.SourceCode?.scriptURL as string | undefined;
   const base = scriptUrl?.startsWith('http') ? scriptUrl : host && `http://${host}`;
@@ -65,7 +66,7 @@ export function UsbTelemetryProvider({ children }: { children: ReactNode }) {
       const timeout = setTimeout(() => request.abort(), 2500);
       try {
         const response = await fetch(endpoint, { signal: request.signal });
-        if (!response.ok) throw new Error(`USB reader HTTP ${response.status}`);
+        if (!response.ok) throw new Error(`Reader HTTP ${response.status}`);
         const data: UsbTelemetry = await response.json();
         if (!stopped) setSnapshot({ telemetry: data, checkedAt: Date.now() });
       } catch {
@@ -88,25 +89,32 @@ export function UsbTelemetryProvider({ children }: { children: ReactNode }) {
 }
 
 export function UsbDemoTelemetry() {
+  const { colors } = useTheme();
   const snapshot = useContext(UsbTelemetryContext);
   if (!usbUrl) return null;
   const packet = snapshot?.telemetry.latest;
   const isLive = snapshot && packet && snapshot.checkedAt - Date.parse(packet.receivedAt) < freshForMs;
-  const status = isLive ? 'USB LIVE' : packet ? 'USB STALE' : 'WAITING FOR UNO';
+  const status = isLive ? 'GATEWAY LIVE' : packet ? 'GATEWAY STALE' : 'AWAITING PACKET';
 
   return (
-    <SurfaceCard style={styles.card}>
+    <ContentSection style={styles.card}>
       <View style={styles.header}>
-        <Text style={styles.title}>Uno USB Telemetry</Text>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>Node Direct Telemetry</Text>
         <StatusBadge label={status} tone={isLive ? 'info' : 'unknown'} />
       </View>
       {packet ? (
         <>
-          <Text style={styles.detail}>{packet.node} · {packet.event.replaceAll('_', ' ')} · Sequence {packet.sequence}</Text>
-          <Text style={styles.detail}>Last packet {new Date(packet.receivedAt).toLocaleTimeString()}</Text>
+          <Text style={[styles.detail, { color: colors.textSecondary }]}>
+            {packet.node} · {packet.event.replaceAll('_', ' ')} · Sequence {packet.sequence}
+          </Text>
+          <Text style={[styles.detail, { color: colors.textSecondary }]}>
+            Last packet {new Date(packet.receivedAt).toLocaleTimeString()}
+          </Text>
         </>
       ) : (
-        <Text style={styles.detail}>Waiting for a verified packet from the USB-connected Uno.</Text>
+        <Text style={[styles.detail, { color: colors.textSecondary }]}>
+          Awaiting a verified telemetry packet from sensor node.
+        </Text>
       )}
       {sensors.map(({ key, name }) => {
         const reading = snapshot?.telemetry.readings?.[key];
@@ -114,17 +122,18 @@ export function UsbDemoTelemetry() {
         return (
           <View key={key} style={styles.sensor}>
             <View style={styles.header}>
-              <Text style={styles.title}>{name}</Text>
+              <Text style={[styles.title, { color: colors.textPrimary }]}>{name}</Text>
               {recent ? <StatusBadge label="DETECTED" tone="warning" /> : null}
             </View>
-            <Text style={styles.detail}>
-              {reading ? `${reading.event.replaceAll('_', ' ')} · ${reading.value} ${reading.unit} · ${new Date(reading.receivedAt).toLocaleTimeString()}` : 'Waiting for a detection'}
+            <Text style={[styles.detail, { color: colors.textSecondary }]}>
+              {reading
+                ? `${reading.event.replaceAll('_', ' ')} · ${reading.value} ${reading.unit} · ${new Date(reading.receivedAt).toLocaleTimeString()}`
+                : 'Waiting for a detection'}
             </Text>
           </View>
         );
       })}
-      <Text style={styles.detail}>Local USB feed from the Mac</Text>
-    </SurfaceCard>
+    </ContentSection>
   );
 }
 
@@ -132,6 +141,6 @@ const styles = StyleSheet.create({
   card: { marginBottom: Spacing.md },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm },
   sensor: { marginTop: Spacing.sm },
-  title: { fontSize: Typography.size.subhead, fontWeight: Typography.weight.semibold, color: Colors.textPrimary },
-  detail: { fontSize: Typography.size.body, color: Colors.textSecondary, marginTop: Spacing.xs },
+  title: { fontSize: Typography.size.subhead, fontWeight: Typography.weight.semibold },
+  detail: { fontSize: Typography.size.body, marginTop: Spacing.xs },
 });

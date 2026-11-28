@@ -1,7 +1,10 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { AppText as Text } from '@/components/ui/AppText';
+import { StyleSheet, View } from 'react-native';
 import { CloudOff, RefreshCw, Wifi } from 'lucide-react-native';
-import { Colors, IconSizes, Radii, Spacing, Typography } from '@/theme/tokens';
+import { IconSizes, Radii, Spacing, Typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeContext';
+import { LiveBeacon } from '@/components/ui/LiveBeacon';
 
 interface ConnectivityBarProps {
   isOnline: boolean;
@@ -16,46 +19,81 @@ export function ConnectivityBar({
   pendingOutboxCount,
   isStale = false,
 }: ConnectivityBarProps) {
+  const { colors } = useTheme();
+
   const syncLabel = lastSyncedAt
     ? `Synced ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-    : 'Not yet synced';
+    : 'Awaiting sync';
+
+  const toneStyle = !isOnline
+    ? {
+        bg: colors.dangerSoft,
+        border: colors.dangerBorder,
+        text: colors.danger,
+        beacon: 'danger' as const,
+      }
+    : isStale
+      ? {
+          bg: colors.warningSoft,
+          border: colors.warningBorder,
+          text: colors.warning,
+          beacon: 'warning' as const,
+        }
+      : {
+          bg: colors.surfaceMuted,
+          border: colors.border,
+          text: colors.safe,
+          beacon: 'safe' as const,
+        };
 
   return (
     <View
       style={[
         styles.bar,
-        !isOnline ? styles.barOffline : isStale ? styles.barStale : styles.barOnline,
+        {
+          backgroundColor: toneStyle.bg,
+          borderBottomColor: toneStyle.border,
+        },
       ]}
       accessibilityLiveRegion="polite"
     >
       <View style={styles.left}>
         {isOnline ? (
-          <Wifi size={IconSizes.xs} color={isStale ? Colors.warning : Colors.safe} />
+          isStale ? (
+            <Wifi size={IconSizes.xs} color={toneStyle.text} />
+          ) : (
+            <LiveBeacon tone="safe" size="sm" />
+          )
         ) : (
-          <CloudOff size={IconSizes.xs} color={Colors.danger} />
+          <CloudOff size={IconSizes.xs} color={toneStyle.text} />
         )}
-        <Text
-          style={[
-            styles.statusText,
-            { color: !isOnline ? Colors.danger : isStale ? Colors.warning : Colors.safe },
-          ]}
-        >
+        <Text style={[styles.statusText, { color: toneStyle.text }]} numberOfLines={1}>
           {!isOnline
-            ? 'OFFLINE MODE — LOCAL CACHE'
+            ? 'Offline · saved updates'
             : isStale
-              ? 'TELEMETRY STALE — VERIFY CONNECTION'
-              : 'CLOUD CONNECTED'}
+              ? 'Sensor updates delayed'
+              : 'Live connection'}
         </Text>
       </View>
 
       <View style={styles.right}>
         {pendingOutboxCount > 0 ? (
-          <View style={styles.queuePill}>
-            <RefreshCw size={11} color={Colors.warning} />
-            <Text style={styles.queueText}>{pendingOutboxCount} queued</Text>
+          <View
+            style={[
+              styles.queuePill,
+              {
+                backgroundColor: colors.warningSoft,
+                borderColor: colors.warningBorder,
+              },
+            ]}
+          >
+            <RefreshCw size={10} color={colors.warning} />
+            <Text style={[styles.queueText, { color: colors.warning }]}>
+              {pendingOutboxCount} queued
+            </Text>
           </View>
         ) : null}
-        <Text style={styles.metaText}>{syncLabel}</Text>
+        <Text style={[styles.metaText, { color: colors.textTertiary }]}>{syncLabel}</Text>
       </View>
     </View>
   );
@@ -67,21 +105,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+    paddingVertical: 7,
     borderBottomWidth: 1,
     gap: Spacing.xs,
-  },
-  barOnline: {
-    backgroundColor: Colors.safeSoft,
-    borderBottomColor: Colors.safeBorder,
-  },
-  barStale: {
-    backgroundColor: Colors.warningSoft,
-    borderBottomColor: Colors.warningBorder,
-  },
-  barOffline: {
-    backgroundColor: Colors.dangerSoft,
-    borderBottomColor: Colors.dangerBorder,
   },
   left: {
     flexDirection: 'row',
@@ -95,28 +121,25 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   statusText: {
-    fontSize: Typography.size.micro,
+    fontSize: 10,
     fontWeight: Typography.weight.bold,
-    letterSpacing: 0.4,
+    letterSpacing: 0.6,
   },
   queuePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: Radii.xs,
-    backgroundColor: Colors.surface,
+    borderRadius: Radii.full,
     borderWidth: 1,
-    borderColor: Colors.warningBorder,
   },
   queueText: {
-    fontSize: Typography.size.micro,
-    fontWeight: Typography.weight.semibold,
-    color: Colors.warning,
+    fontSize: 10,
+    fontWeight: Typography.weight.bold,
   },
   metaText: {
-    fontSize: Typography.size.micro,
-    color: Colors.textSecondary,
+    fontFamily: Typography.fontFamily.mono,
+    fontSize: 10,
   },
 });

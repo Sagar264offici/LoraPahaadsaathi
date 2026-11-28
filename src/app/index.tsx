@@ -1,83 +1,52 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import React, { useMemo } from 'react';
+import { AppText as Text } from '@/components/ui/AppText';
 import {
   Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import * as Location from 'expo-location';
 import {
   AlertTriangle,
+  ChevronRight,
   Cpu,
+  ArrowUpRight,
   PhoneCall,
-  Radio,
-  ShieldCheck,
-  ShieldAlert,
+  Users,
 } from 'lucide-react-native';
-import { Colors, IconSizes, Radii, Spacing, Typography } from '@/theme/tokens';
+import { Spacing, Typography } from '@/theme/tokens';
 import { useOperationalFeed, usePahaadSaathiSession } from '@/hooks/usePahaadSaathiData';
 import { ConnectivityBar } from '@/components/ui/ConnectivityBar';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { Button } from '@/components/ui/Button';
-import { SectionHeader } from '@/components/ui/SectionHeader';
-import { EmptyState } from '@/components/ui/EmptyState';
-import { IncidentCard } from '@/components/incidents/IncidentCard';
 import { BottomTabBar } from '@/components/navigation/BottomTabBar';
-import { UsbDemoTelemetry } from '@/components/UsbDemoTelemetry';
-import { CloudBenchTelemetry } from '@/components/CloudBenchTelemetry';
+import { EventStreamRow } from '@/components/incidents/EventStreamRow';
+import { SensorNodeTableRow } from '@/components/ui/SensorNodeTableRow';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { LiveBeacon } from '@/components/ui/LiveBeacon';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { ThemeColors, useTheme } from '@/theme/ThemeContext';
 import { isStaffRole } from '@/features/auth/authService';
-import { nodeStatusToTone } from '@/constants/hazards';
-import { formatRelativeTime } from '@/utils/formatting';
-
-function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
 
 export default function HomeScreen() {
   const router = useRouter();
   const { profile } = usePahaadSaathiSession();
+  const { colors } = useTheme();
+  const styles = useMemo(() => createStyles(colors), [colors]);
   const {
     incidents,
-    gateways,
     nodes,
+    recentEvents,
     pendingQueueCount,
     lastSyncedAt,
     isOnline,
     isStale,
     loading,
-    error,
     refresh,
   } = useOperationalFeed(profile?.id);
-
-  const [userLoc, setUserLoc] = useState<{ lat: number; lon: number } | null>(null);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status === 'granted') {
-          const pos = await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Balanced,
-          });
-          setUserLoc({ lat: pos.coords.latitude, lon: pos.coords.longitude });
-        }
-      } catch {
-        // Coordinates optional
-      }
-    })();
-  }, []);
 
   const activeIncidents = useMemo(
     () =>
@@ -92,55 +61,48 @@ export default function HomeScreen() {
     [activeIncidents]
   );
 
-  const nearestIncident = useMemo(() => {
-    if (activeIncidents.length === 0) return null;
-    if (!userLoc) return { incident: activeIncidents[0], distance: null };
-    let best = activeIncidents[0];
-    let bestDist = haversineMeters(userLoc.lat, userLoc.lon, best.latitude, best.longitude);
-    for (const item of activeIncidents.slice(1)) {
-      const d = haversineMeters(userLoc.lat, userLoc.lon, item.latitude, item.longitude);
-      if (d < bestDist) {
-        best = item;
-        bestDist = d;
-      }
-    }
-    return { incident: best, distance: bestDist };
-  }, [activeIncidents, userLoc]);
-
-  // Honest area safety determination: never report SAFE when hardware telemetry is missing/offline
   const areaStatus = useMemo(() => {
     if (latestHardwareAlert) {
       return {
         tone: 'danger' as const,
-        label: 'HARDWARE ALERT ACTIVE',
-        summary: latestHardwareAlert.title,
+        label: 'Sensor alert',
+        summary: `${latestHardwareAlert.title} is awaiting verification.`,
       };
     }
     if (activeIncidents.length > 0) {
       return {
         tone: 'warning' as const,
-        label: 'ADVISORY ACTIVE',
-        summary: `${activeIncidents.length} active corridor incident(s) under review.`,
+        label: 'Active advisory',
+        summary: `${activeIncidents.length} open corridor incidents.`,
       };
     }
     const onlineNodes = nodes.filter((n) => n.operationalStatus === 'ONLINE');
     if (nodes.length === 0 || onlineNodes.length === 0) {
       return {
         tone: 'unknown' as const,
-        label: 'CLOUD TELEMETRY OFFLINE',
+        label: 'Sensor data unavailable',
         summary:
-          'No recent sensor heartbeat has reached the cloud gateway. Use community reports and visual caution.',
+          'No recent sensor updates are available for this corridor.',
       };
     }
     return {
       tone: 'safe' as const,
-      label: 'CORRIDOR SENSORS NOMINAL',
-      summary: `${onlineNodes.length}/${nodes.length} sensor node(s) online with recent heartbeats.`,
+      label: 'Sensors reporting',
+      summary: `${onlineNodes.length} of ${nodes.length} sensors are online.`,
     };
   }, [activeIncidents.length, latestHardwareAlert, nodes]);
 
+  const communityIncidents = useMemo(
+    () => incidents.filter((i) => i.incidentSource === 'COMMUNITY_REPORT'),
+    [incidents]
+  );
+
+  const statusBackground = areaStatus.tone === 'unknown' ? colors.surfaceMuted : colors[`${areaStatus.tone}Soft`];
+  const statusColor = areaStatus.tone === 'unknown' ? colors.textPrimary : colors[areaStatus.tone];
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <ScreenHeader brand title="PahaadSaathi" subtitle="Garhwal Himalayas · NH-58" />
       <ConnectivityBar
         isOnline={isOnline}
         lastSyncedAt={lastSyncedAt}
@@ -152,184 +114,178 @@ export default function HomeScreen() {
         style={styles.scroll}
         contentContainerStyle={styles.content}
         refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={refresh} tintColor={Colors.primary} />
+          <RefreshControl refreshing={loading} onRefresh={refresh} tintColor={colors.primary} />
         }
       >
-        {/* Minimal Editorial Top Header */}
-        <View style={styles.brandRow}>
-          <View style={styles.brandLeft}>
-            <Image
-              source={require('../../assets/images/splash-icon.png')}
-              style={styles.logo}
-              accessibilityLabel="PahaadSaathi logo"
-            />
-            <View>
-              <Text style={styles.brandTitle}>PahaadSaathi</Text>
-              <Text style={styles.brandSubtitle}>Mountain Sensor & Rescue Network</Text>
+        <View style={styles.overview}>
+          <Text accessibilityRole="header" style={styles.heroTitle}>Corridor status</Text>
+          <View style={[styles.statusBand, { backgroundColor: statusBackground, borderLeftColor: statusColor }]}>
+            <LiveBeacon tone={areaStatus.tone === 'unknown' ? 'default' : areaStatus.tone} size="sm" />
+            <View style={styles.statusCopy}>
+              <Text style={[styles.statusTitle, { color: statusColor }]}>{areaStatus.label}</Text>
+              <Text style={styles.heroSub}>{areaStatus.summary}</Text>
             </View>
           </View>
-          {isStaffRole(profile?.role) ? (
-            <Button
-              label="Ops HQ"
-              onPress={() => router.push('/ops' as any)}
-              variant="secondary"
-              size="compact"
-              icon={<Radio size={IconSizes.xs} color={Colors.primary} />}
-            />
+          {latestHardwareAlert ? (
+            <AnimatedPressable
+              onPress={() => router.push(`/incident/${latestHardwareAlert.id}`)}
+              style={styles.emergencyAlertBanner}
+            >
+              <Text style={styles.alertBannerHeading}>View sensor alert</Text>
+              <ChevronRight size={18} color={colors.danger} />
+            </AnimatedPressable>
           ) : null}
         </View>
 
-        {error ? (
-          <SurfaceCard tone="warning" padding="sm" style={styles.blockGap}>
-            <Text style={styles.errorNote}>{error}</Text>
-          </SurfaceCard>
-        ) : null}
-
-        <UsbDemoTelemetry />
-        <CloudBenchTelemetry />
-
-        {/* Area Safety Status */}
-        <SurfaceCard
-          tone={areaStatus.tone === 'danger' ? 'danger' : areaStatus.tone === 'warning' ? 'warning' : 'default'}
-          style={styles.blockGap}
-        >
-          <View style={styles.statusHeader}>
-            <StatusBadge label={areaStatus.label} tone={areaStatus.tone} />
-            {areaStatus.tone === 'safe' ? (
-              <ShieldCheck size={IconSizes.md} color={Colors.safe} />
-            ) : (
-              <ShieldAlert
-                size={IconSizes.md}
-                color={areaStatus.tone === 'danger' ? Colors.danger : Colors.warning}
-              />
-            )}
-          </View>
-          <Text style={styles.areaSummary}>{areaStatus.summary}</Text>
-
-          <View style={styles.telemetryStrip}>
-            <View style={styles.telemetryCell}>
-              <Text style={styles.telemetryLabel}>GATEWAYS</Text>
-              <Text style={styles.telemetryValue}>
-                {gateways.filter((g) => g.connectionStatus === 'ONLINE').length}/{gateways.length} online
-              </Text>
-            </View>
-            <View style={styles.telemetryDivider} />
-            <View style={styles.telemetryCell}>
-              <Text style={styles.telemetryLabel}>SENSOR NODES</Text>
-              <Text style={styles.telemetryValue}>
-                {nodes.filter((n) => n.operationalStatus === 'ONLINE' || n.operationalStatus === 'ALERT').length}/
-                {nodes.length} reporting
-              </Text>
-            </View>
-          </View>
-        </SurfaceCard>
-
-        {/* Primary Emergency & Fallback Actions */}
+        {/* 4. Tactical Operations Bar */}
         <View style={styles.actionRow}>
-          <Button
-            label="Emergency Help"
+          <AnimatedPressable
             onPress={() => router.push('/emergency' as any)}
-            variant="danger"
-            size="critical"
-            style={styles.actionFlex}
-            icon={<PhoneCall size={IconSizes.sm} color={Colors.textInverse} />}
-          />
-          <Button
-            label="Report Hazard"
+            style={styles.emergencyBtn}
+            accessibilityRole="button"
+          >
+            <PhoneCall size={14} color="#FFFFFF" />
+            <Text style={styles.emergencyBtnText}>Emergency help</Text>
+          </AnimatedPressable>
+
+          <AnimatedPressable
             onPress={() => router.push('/report' as any)}
-            variant="primary"
-            size="critical"
-            style={styles.actionFlex}
-            icon={<AlertTriangle size={IconSizes.sm} color={Colors.textInverse} />}
-          />
+            style={styles.reportBtn}
+            accessibilityRole="button"
+          >
+            <AlertTriangle size={14} color={colors.textPrimary} />
+            <Text style={styles.reportBtnText}>Report a hazard</Text>
+          </AnimatedPressable>
         </View>
 
-        {/* Latest Hardware Alert */}
-        <SectionHeader
-          title="Hardware Sensor Telemetry"
-          subtitle="Arduino Uno sensor nodes registered with the cloud gateway"
-          actionLabel="View Map"
-          onAction={() => router.push('/map' as any)}
-        />
+        <AnimatedPressable
+          onPress={() => router.push('/map')}
+          accessibilityLabel="Open corridor map"
+          accessibilityHint="View road closures and plan a detour. The landscape image is illustrative."
+          style={styles.mapFeature}
+        >
+          <Image source={require('../../assets/images/garhwal-road.jpg')} accessible={false} resizeMode="cover" style={styles.corridorPhoto} />
+          <View style={styles.mapFeatureCaption}>
+            <View style={styles.statusCopy}>
+              <Text style={styles.mapBannerTitle}>Corridor map</Text>
+              <Text style={styles.mapBannerSub}>Road closures, sensors and detours</Text>
+            </View>
+            <View style={styles.mapArrow}><ArrowUpRight size={21} color={colors.primary} /></View>
+          </View>
+        </AnimatedPressable>
 
-        {latestHardwareAlert ? (
-          <IncidentCard
-            incident={latestHardwareAlert}
-            distanceMeters={
-              userLoc
-                ? haversineMeters(
-                    userLoc.lat,
-                    userLoc.lon,
-                    latestHardwareAlert.latitude,
-                    latestHardwareAlert.longitude
-                  )
-                : null
-            }
-            onPress={() => router.push(`/incident/${latestHardwareAlert.id}` as any)}
-          />
-        ) : (
-          <SurfaceCard padding="md" style={styles.blockGap}>
-            {nodes.length === 0 ? (
-              <Text style={styles.mutedBody}>
-                No registered sensor nodes fetched yet. Pull to refresh or check connectivity.
-              </Text>
-            ) : (
-              nodes.map((node) => (
-                <View key={node.id} style={styles.nodeRow}>
-                  <View style={styles.nodeLeft}>
-                    <Cpu size={IconSizes.sm} color={Colors.textSecondary} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.nodeTitle}>{node.displayName}</Text>
-                      <Text style={styles.nodeSub}>
-                        {node.nodeCode} · Last telemetry {formatRelativeTime(node.lastSeenAt)}
-                      </Text>
-                    </View>
-                  </View>
-                  <StatusBadge label={node.operationalStatus} tone={nodeStatusToTone(node.operationalStatus)} />
-                </View>
-              ))
-            )}
-          </SurfaceCard>
-        )}
-
-        {/* Nearest Active Incident */}
-        {nearestIncident && nearestIncident.incident.id !== latestHardwareAlert?.id ? (
-          <>
-            <SectionHeader title="Nearest Active Incident" />
-            <IncidentCard
-              incident={nearestIncident.incident}
-              distanceMeters={nearestIncident.distance}
-              onPress={() => router.push(`/incident/${nearestIncident.incident.id}` as any)}
-            />
-          </>
-        ) : null}
-
-        {/* Active Incident Feed */}
-        <SectionHeader
-          title="Active Corridor Incidents"
-          subtitle="Hardware detections prioritized over community fallback reports"
-          actionLabel="Community Feed"
-          onAction={() => router.push('/community' as any)}
-        />
-
-        {activeIncidents.length === 0 ? (
-          <EmptyState
-            icon={<ShieldCheck size={IconSizes.lg} color={Colors.textTertiary} />}
-            title="No Active Incidents"
-            description="When sensor telemetry triggers or travellers submit verified fallback reports, incidents appear here in priority order."
-          />
-        ) : (
-          activeIncidents.slice(0, 8).map((item) => (
-            <IncidentCard
-              key={item.id}
-              incident={item}
-              distanceMeters={
-                userLoc ? haversineMeters(userLoc.lat, userLoc.lon, item.latitude, item.longitude) : null
+        <View style={styles.sectionBlock}>
+          <View style={styles.sectionPadHeader}>
+            <SectionHeader
+              title="Sensor activity"
+              icon={<Cpu size={14} color={colors.primary} />}
+              actionLabel="Inspect Nodes"
+              onAction={() =>
+                router.push(
+                  isStaffRole(profile?.role)
+                    ? ('/ops' as any)
+                    : nodes[0]
+                      ? (`/node/${nodes[0].id}` as any)
+                      : ('/map' as any)
+                )
               }
-              onPress={() => router.push(`/incident/${item.id}` as any)}
             />
-          ))
-        )}
+          </View>
+
+          {recentEvents.length > 0 ? (
+            recentEvents.slice(0, 1).map((ev) => {
+              const matchedNode = nodes.find(
+                (n) => n.id === ev.nodeId || n.nodeCode === ev.nodeId
+              );
+              const matchingIncident = incidents.find(
+                (i) =>
+                  i.primarySensorEventId === ev.id ||
+                  (i.locationLabel && matchedNode && i.locationLabel.includes(matchedNode.nodeCode))
+              );
+
+              return (
+                <EventStreamRow
+                  key={ev.id}
+                  event={ev}
+                  nodeCode={matchedNode?.nodeCode || ev.nodeId || 'Unknown sensor'}
+                  locationLabel={matchedNode?.installationLocation || 'Location unavailable'}
+                  verificationStatus={
+                    matchingIncident ? matchingIncident.status.replace(/_/g, ' ') : 'UNDER REVIEW'
+                  }
+                  onInspect={matchingIncident || matchedNode ? () => {
+                    if (matchingIncident) {
+                      router.push(`/incident/${matchingIncident.id}` as any);
+                    } else if (matchedNode) {
+                      router.push(`/node/${matchedNode.id}` as any);
+                    }
+                  } : undefined}
+                />
+              );
+            })
+          ) : null}
+
+          {/* Always surface active node hardware telemetry cards */}
+          {nodes.length > 0 && recentEvents.length === 0 ? (
+            nodes.slice(0, 1).map((node) => (
+              <SensorNodeTableRow
+                key={node.id}
+                node={node}
+                onPress={() => router.push(`/node/${node.id}` as any)}
+              />
+            ))
+          ) : recentEvents.length === 0 ? (
+            <View style={styles.nominalTelemetryRow}>
+              <View style={styles.nominalLeft}>
+                <View style={styles.nominalCodeRow}>
+                  <Text style={styles.nominalNodeMono}>Sensor feed</Text>
+                  <StatusBadge label="AWAITING UPLINK" tone="unknown" />
+                </View>
+                <Text style={styles.nominalDesc}>
+                  There are no recent sensor updates.
+                </Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
+
+        {/* 7. Community Reports (Secondary Fallback) */}
+        {communityIncidents.length > 0 ? (
+          <View style={styles.sectionBlock}>
+            <View style={styles.sectionPadHeader}>
+              <SectionHeader
+                title="Community reports"
+                icon={<Users size={14} color={colors.warning} />}
+                actionLabel="All Reports"
+                onAction={() => router.push('/community' as any)}
+              />
+            </View>
+
+            {communityIncidents.slice(0, 2).map((inc) => (
+              <AnimatedPressable
+                key={inc.id}
+                onPress={() => router.push(`/incident/${inc.id}` as any)}
+                style={styles.communityRow}
+              >
+                <View style={{ flex: 1, paddingRight: Spacing.sm }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.commRef}>{inc.incidentReference}</Text>
+                    <StatusBadge label="CITIZEN FALLBACK" tone="warning" showDot={false} />
+                  </View>
+                  <Text style={styles.commTitle} numberOfLines={1}>
+                    {inc.title}
+                  </Text>
+                  <Text style={styles.commDesc} numberOfLines={2}>
+                    {inc.description}
+                  </Text>
+                </View>
+                <View style={styles.commInspectBtn}>
+                  <Text style={styles.commInspectText}>Review</Text>
+                  <ChevronRight size={14} color={colors.primary} />
+                </View>
+              </AnimatedPressable>
+            ))}
+          </View>
+        ) : null}
       </ScrollView>
 
       <BottomTabBar role={profile?.role} />
@@ -337,114 +293,151 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  scroll: { flex: 1 },
-  content: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.md,
-  },
-  brandLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  logo: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.sm,
-  },
-  brandTitle: {
-    fontSize: Typography.size.title,
-    fontWeight: Typography.weight.bold,
-    color: Colors.textPrimary,
-    letterSpacing: -0.3,
-  },
-  brandSubtitle: {
-    fontSize: Typography.size.caption,
-    color: Colors.textSecondary,
-  },
-  blockGap: {
-    marginBottom: Spacing.md,
-  },
-  errorNote: {
-    fontSize: Typography.size.bodySm,
-    color: Colors.warning,
-  },
-  statusHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing.xs,
-  },
-  areaSummary: {
-    fontSize: Typography.size.body,
-    lineHeight: Typography.lineHeight.body,
-    color: Colors.textPrimary,
-    fontWeight: Typography.weight.medium,
-  },
-  telemetryStrip: {
-    flexDirection: 'row',
-    marginTop: Spacing.md,
-    paddingTop: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  telemetryCell: {
-    flex: 1,
-  },
-  telemetryDivider: {
-    width: 1,
-    backgroundColor: Colors.border,
-    marginHorizontal: Spacing.md,
-  },
-  telemetryLabel: {
-    fontSize: Typography.size.micro,
-    fontWeight: Typography.weight.bold,
-    color: Colors.textTertiary,
-    letterSpacing: 0.6,
-  },
-  telemetryValue: {
-    fontSize: Typography.size.bodySm,
-    fontWeight: Typography.weight.semibold,
-    color: Colors.textPrimary,
-    marginTop: 2,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    marginBottom: Spacing.lg,
-  },
-  actionFlex: {
-    flex: 1,
-  },
-  nodeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.sm,
-    paddingVertical: Spacing.xs,
-  },
-  nodeLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    flex: 1,
-  },
-  nodeTitle: {
-    fontSize: Typography.size.bodySm,
-    fontWeight: Typography.weight.semibold,
-    color: Colors.textPrimary,
-  },
-  nodeSub: {
-    fontSize: Typography.size.caption,
-    color: Colors.textSecondary,
-  },
-  mutedBody: {
-    fontSize: Typography.size.bodySm,
-    color: Colors.textSecondary,
-  },
-});
+function createStyles(colors: ThemeColors) {
+  return StyleSheet.create({
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    scroll: {
+      flex: 1,
+    },
+    content: {
+      alignSelf: 'center',
+      width: '100%',
+      maxWidth: 760,
+      paddingBottom: Spacing.xl,
+    },
+    overview: { paddingHorizontal: Spacing.md, paddingTop: Spacing.lg, gap: Spacing.sm },
+    heroTitle: {
+      fontSize: 33,
+      lineHeight: 39,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+      letterSpacing: -1.3,
+    },
+    statusBand: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: Spacing.sm,
+      padding: Spacing.sm,
+      borderRadius: 12,
+      borderLeftWidth: 4,
+      borderLeftColor: colors.primary,
+    },
+    statusCopy: { flex: 1 },
+    statusTitle: { fontSize: 15, fontWeight: Typography.weight.bold, marginBottom: 2 },
+    heroSub: {
+      fontSize: Typography.size.body,
+      color: colors.textSecondary,
+      lineHeight: 22,
+    },
+    emergencyAlertBanner: { flexDirection: 'row', minHeight: 44, alignItems: 'center', justifyContent: 'space-between' },
+    alertBannerHeading: { fontSize: 14, fontWeight: Typography.weight.bold, color: colors.danger },
+    actionRow: {
+      flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs,
+      marginHorizontal: Spacing.md, marginVertical: Spacing.md,
+    },
+    emergencyBtn: {
+      flex: 1, minWidth: 140, minHeight: 48, flexDirection: 'row',
+      alignItems: 'center', justifyContent: 'center', gap: 6, padding: Spacing.xs,
+      backgroundColor: colors.dangerSolid, borderRadius: 24,
+    },
+    emergencyBtnText: { fontSize: 14, fontWeight: Typography.weight.bold, color: '#FFFFFF', flexShrink: 1 },
+    reportBtn: {
+      flex: 1, minWidth: 140, minHeight: 48, flexDirection: 'row',
+      alignItems: 'center', justifyContent: 'center', gap: 6, padding: Spacing.xs,
+      borderWidth: 1, borderColor: colors.primaryBorder, borderRadius: 24,
+    },
+    reportBtnText: { fontSize: 14, fontWeight: Typography.weight.bold, color: colors.textPrimary, flexShrink: 1 },
+    sectionBlock: {
+      marginTop: Spacing.lg,
+      paddingTop: Spacing.md,
+      borderTopWidth: 1,
+      borderTopColor: colors.divider,
+    },
+    sectionPadHeader: {
+      paddingHorizontal: Spacing.md,
+    },
+    nominalTelemetryRow: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.divider,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginHorizontal: Spacing.md,
+      padding: Spacing.md,
+    },
+    nominalLeft: {
+      flex: 1,
+    },
+    nominalCodeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: Spacing.xs,
+      marginBottom: 6,
+    },
+    nominalNodeMono: {
+      fontFamily: Typography.fontFamily.mono,
+      fontSize: Typography.size.bodySm,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+    },
+    nominalDesc: {
+      fontSize: Typography.size.caption,
+      color: colors.textSecondary,
+      lineHeight: 18,
+    },
+    mapFeature: { marginHorizontal: Spacing.md, paddingBottom: Spacing.md, borderBottomWidth: 1, borderBottomColor: colors.divider },
+    corridorPhoto: { width: '100%', height: 160, borderRadius: 16 },
+    mapFeatureCaption: {
+      flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm,
+    },
+    mapBannerTitle: { fontSize: 19, fontWeight: Typography.weight.bold, color: colors.textPrimary },
+    mapBannerSub: { fontSize: Typography.size.caption, color: colors.textSecondary, marginTop: 3 },
+    mapArrow: {
+      width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: colors.primarySoft,
+    },
+    communityRow: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.divider,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginHorizontal: Spacing.md,
+      marginBottom: Spacing.xs,
+      padding: Spacing.sm,
+    },
+    commRef: {
+      fontFamily: Typography.fontFamily.mono,
+      fontSize: Typography.size.micro,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+    },
+    commTitle: {
+      fontSize: Typography.size.bodySm,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+      marginTop: 4,
+    },
+    commDesc: {
+      fontSize: Typography.size.caption,
+      color: colors.textSecondary,
+      marginTop: 2,
+      lineHeight: 16,
+    },
+    commInspectBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+    },
+    commInspectText: {
+      fontSize: 11,
+      fontWeight: Typography.weight.bold,
+      color: colors.primary,
+    },
+  });
+}

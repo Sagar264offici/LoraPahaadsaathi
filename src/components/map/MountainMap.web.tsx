@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LayerGroup, Map as LeafletMap } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Colors, MapMarkerTokens } from '@/theme/tokens';
+import { MapMarkerTokens } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeContext';
 import type { MountainMapProps } from './MountainMap';
 
 type MapScene = { api: typeof import('leaflet'); map: LeafletMap; overlays: LayerGroup };
@@ -17,6 +18,7 @@ function validCoordinates(latitude: number, longitude: number) {
 }
 
 export function MountainMap({ region, nodes, incidents, reports, closures, routeGeometry, onSelectIncident, onSelectNode }: MountainMapProps) {
+  const { colors } = useTheme();
   const container = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<MapScene | null>(null);
   const [mapError, setMapError] = useState(false);
@@ -69,7 +71,7 @@ export function MountainMap({ region, nodes, incidents, reports, closures, route
 
     const route = routeGeometry.filter(({ lat, lon }) => validCoordinates(lat, lon));
     if (route.length > 1) {
-      api.polyline(route.map(({ lat, lon }) => [lat, lon]), { color: Colors.primary, weight: 5 }).addTo(overlays);
+      api.polyline(route.map(({ lat, lon }) => [lat, lon]), { color: colors.primary, weight: 5 }).addTo(overlays);
     }
 
     const dot = (lat: number, lon: number, label: string, color: string) =>
@@ -104,14 +106,14 @@ export function MountainMap({ region, nodes, incidents, reports, closures, route
       api.circle([lat, lon], { radius: closure.geometry.radiusMeters ?? 250, color: MapMarkerTokens.officialClosure }).addTo(overlays);
       dot(lat, lon, `Closed · ${closure.roadName}`, MapMarkerTokens.officialClosure);
     }
-  }, [scene, nodes, incidents, reports, closures, routeGeometry, onSelectIncident, onSelectNode]);
+  }, [scene, nodes, incidents, reports, closures, routeGeometry, onSelectIncident, onSelectNode, colors.primary]);
 
   return (
     <div
       ref={container}
       role="region"
       aria-label="Interactive mountain safety map"
-      style={{ width: '100%', height: '100%', background: Colors.surfaceMuted }}
+      style={{ width: '100%', height: '100%', background: colors.surfaceMuted }}
     >
       {mapError ? <p>The map could not load. Route calculation is available below.</p> : null}
     </div>

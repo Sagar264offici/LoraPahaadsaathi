@@ -1,19 +1,34 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppText as Text } from '@/components/ui/AppText';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import * as Location from 'expo-location';
-import { AlertTriangle, Navigation, Route as RouteIcon, ShieldAlert } from 'lucide-react-native';
-import { Colors, IconSizes, MapMarkerTokens, Radii, Spacing, Typography } from '@/theme/tokens';
+import {
+  AlertTriangle,
+  Bike,
+  Car,
+  ChevronRight,
+  Cpu,
+  Footprints,
+  Navigation,
+  Route as RouteIcon,
+  ShieldAlert,
+  Truck,
+} from 'lucide-react-native';
+import { IconSizes, MapMarkerTokens, Spacing, Typography } from '@/theme/tokens';
 import { MountainMap } from '@/components/map/MountainMap';
-import { UsbDemoTelemetry } from '@/components/UsbDemoTelemetry';
 import { useOperationalFeed, usePahaadSaathiSession } from '@/hooks/usePahaadSaathiData';
 import { fetchCommunityReportBundles } from '@/features/reporting/reportingService';
 import { calculateEmergencyRoute } from '@/lib/valhalla/routing';
 import { CommunityReport, RouteCalculationResult, SensorNode, VehicleProfile } from '@/types/domain';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Button } from '@/components/ui/Button';
+import { ContentSection } from '@/components/ui/ContentSection';
+import { LiveBeacon } from '@/components/ui/LiveBeacon';
+import { AnimatedPressable } from '@/components/ui/AnimatedPressable';
+import { ThemeColors, useTheme } from '@/theme/ThemeContext';
 import { BottomTabBar } from '@/components/navigation/BottomTabBar';
 import { formatDistance, formatDuration } from '@/utils/formatting';
 
@@ -34,21 +49,28 @@ const MOUNTAIN_CORRIDORS = [
     id: 'rudraprayag-sonprayag',
     label: 'Rudraprayag → Sonprayag',
     origin: { lat: 30.2844, lon: 78.9811 },
-    destination: { lat: 30.6300, lon: 78.9983 },
+    destination: { lat: 30.63, lon: 78.9983 },
   },
 ];
 
-const VEHICLE_PROFILES: { id: VehicleProfile; label: string }[] = [
-  { id: 'auto', label: 'Response Car' },
-  { id: 'truck', label: 'Rescue Truck' },
-  { id: 'motorcycle', label: 'Motorcycle' },
-  { id: 'pedestrian', label: 'On Foot' },
+const VEHICLE_PROFILES: {
+  id: VehicleProfile;
+  label: string;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
+}[] = [
+  { id: 'auto', label: 'Car', icon: Car },
+  { id: 'truck', label: 'Rescue Truck', icon: Truck },
+  { id: 'motorcycle', label: 'Moto', icon: Bike },
+  { id: 'pedestrian', label: 'On Foot', icon: Footprints },
 ];
+
 const EMPTY_ROUTE: RouteCalculationResult['geometry'] = [];
 
 export default function SafetyMapScreen() {
   const router = useRouter();
   const { profile } = usePahaadSaathiSession();
+  const { colors, isDark } = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const { incidents, nodes, closures } = useOperationalFeed(profile?.id);
   const [reports, setReports] = useState<CommunityReport[]>([]);
   const [selectedCorridor, setSelectedCorridor] = useState(MOUNTAIN_CORRIDORS[1]);
@@ -71,7 +93,9 @@ export default function SafetyMapScreen() {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status === 'granted') {
-          const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          const pos = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
           setGpsCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
         }
       } catch {
@@ -103,15 +127,15 @@ export default function SafetyMapScreen() {
     longitudeDelta: 0.25,
   };
 
+  const confirmedClosures = closures.filter((c) => c.verificationStatus === 'CONFIRMED').length;
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Safety Map & Valhalla Routing</Text>
-        <StatusBadge
-          label={`${closures.filter((c) => c.verificationStatus === 'CONFIRMED').length} CLOSURES`}
-          tone={closures.some((c) => c.verificationStatus === 'CONFIRMED') ? 'danger' : 'safe'}
-        />
-      </View>
+      <ScreenHeader
+        title="Corridor map"
+        subtitle="Road closures, sensors and detours"
+        actions={<StatusBadge label={`${confirmedClosures} road closures`} tone={confirmedClosures > 0 ? 'danger' : 'unknown'} />}
+      />
 
       {/* Map Canvas */}
       <View style={styles.mapContainer}>
@@ -131,103 +155,127 @@ export default function SafetyMapScreen() {
       <View style={styles.legendStrip}>
         <View style={styles.legendItem}>
           <View style={[styles.dot, { backgroundColor: MapMarkerTokens.sensorOnline }]} />
-          <Text style={styles.legendText}>Node Online</Text>
+          <Text style={styles.legendText}>Node</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.dot, { backgroundColor: MapMarkerTokens.hardwareIncident }]} />
-          <Text style={styles.legendText}>HW Incident</Text>
+          <Text style={styles.legendText}>Sensor Alert</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.dot, { backgroundColor: MapMarkerTokens.communityReport }]} />
-          <Text style={styles.legendText}>Community</Text>
+          <Text style={styles.legendText}>Report</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={[styles.dot, { backgroundColor: MapMarkerTokens.officialClosure }]} />
-          <Text style={styles.legendText}>Confirmed Closure</Text>
+          <Text style={styles.legendText}>Closure</Text>
         </View>
       </View>
 
       {/* Routing & Selected Node Controls */}
       <ScrollView style={styles.sheet} contentContainerStyle={styles.sheetContent}>
-        <UsbDemoTelemetry />
         {selectedNode ? (
-          <SurfaceCard tone="muted" padding="sm" style={{ marginBottom: Spacing.sm }}>
-            <Text style={styles.nodeInfoTitle}>
-              {selectedNode.displayName} ({selectedNode.nodeCode})
-            </Text>
-            <Text style={styles.nodeInfoSub}>
-              Status: {selectedNode.operationalStatus} · {selectedNode.installationLocation}
-            </Text>
-          </SurfaceCard>
+          <AnimatedPressable
+            onPress={() => router.push(`/node/${selectedNode.id}` as any)}
+            style={styles.selectedNodeRow}
+            accessibilityRole="button"
+          >
+            <View style={styles.nodeIconWrap}>
+              <Cpu size={16} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                <Text style={styles.selectedNodeMono}>{selectedNode.nodeCode}</Text>
+                <LiveBeacon
+                  tone={selectedNode.operationalStatus === 'ONLINE' ? 'safe' : 'warning'}
+                  size="sm"
+                />
+                <StatusBadge
+                  label={selectedNode.operationalStatus}
+                  tone={selectedNode.operationalStatus === 'ONLINE' ? 'safe' : 'warning'}
+                />
+              </View>
+              <Text style={styles.selectedNodeSub} numberOfLines={1}>
+                {selectedNode.installationLocation} · Tap for live IMU telemetry
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.primary} />
+          </AnimatedPressable>
         ) : null}
 
-        <Text style={styles.label}>CORRIDOR</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-          {MOUNTAIN_CORRIDORS.map((c) => {
-            const active = selectedCorridor.id === c.id;
-            return (
-              <Pressable
-                key={c.id}
-                onPress={() => setSelectedCorridor(c)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <ContentSection style={styles.controlCard}>
+          <Text style={styles.label}>MOUNTAIN CORRIDOR</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+            {MOUNTAIN_CORRIDORS.map((c) => {
+              const active = selectedCorridor.id === c.id;
+              return (
+                <AnimatedPressable
+                  key={c.id}
+                  onPress={() => setSelectedCorridor(c)}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{c.label}</Text>
+                </AnimatedPressable>
+              );
+            })}
+          </ScrollView>
 
-        <Text style={styles.label}>VALHALLA VEHICLE PROFILE</Text>
-        <View style={styles.profileRow}>
-          {VEHICLE_PROFILES.map((vp) => {
-            const active = vehicleProfile === vp.id;
-            return (
-              <Pressable
-                key={vp.id}
-                onPress={() => setVehicleProfile(vp.id)}
-                style={[styles.chip, active && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>{vp.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+          <Text style={styles.label}>VALHALLA VEHICLE PROFILE</Text>
+          <View style={styles.profileRow}>
+            {VEHICLE_PROFILES.map((vp) => {
+              const active = vehicleProfile === vp.id;
+              const Icon = vp.icon;
+              return (
+                <AnimatedPressable
+                  key={vp.id}
+                  onPress={() => setVehicleProfile(vp.id)}
+                  style={[styles.chip, styles.profileChip, active && styles.chipActive]}
+                >
+                  <Icon
+                    size={13}
+                    color={active ? colors.primary : colors.textSecondary}
+                  />
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>{vp.label}</Text>
+                </AnimatedPressable>
+              );
+            })}
+          </View>
 
-        <View style={styles.originRow}>
-          <Pressable
+          <AnimatedPressable
             onPress={() => setUseGpsOrigin((v) => !v)}
-            style={styles.gpsToggle}
+            style={[
+              styles.gpsToggle,
+              useGpsOrigin && gpsCoords && styles.gpsToggleActive,
+            ]}
             disabled={!gpsCoords}
           >
-            <Navigation size={IconSizes.xs} color={useGpsOrigin ? Colors.primary : Colors.textTertiary} />
-            <Text style={styles.gpsToggleText}>
+            <Navigation
+              size={IconSizes.xs}
+              color={useGpsOrigin && gpsCoords ? colors.primary : colors.textTertiary}
+            />
+            <Text
+              style={[
+                styles.gpsToggleText,
+                useGpsOrigin && gpsCoords && { color: colors.primary, fontWeight: '600' },
+              ]}
+            >
               {gpsCoords
                 ? useGpsOrigin
-                  ? 'Origin: My Live GPS'
-                  : 'Use Live GPS as Origin'
-                : 'Live GPS Unavailable (Using Corridor Start)'}
+                  ? 'Origin: My Live GPS Coordinates'
+                  : 'Tap to use Live GPS as Route Origin'
+                : 'GPS Unavailable (Using Corridor Start)'}
             </Text>
-          </Pressable>
-        </View>
+          </AnimatedPressable>
 
-        <Button
-          label="Calculate Safe Emergency Route"
-          onPress={handleCalculateRoute}
-          loading={routingBusy}
-          icon={<RouteIcon size={IconSizes.sm} color={Colors.textInverse} />}
-        />
+          <Button
+            label="Calculate Safe Emergency Route"
+            onPress={handleCalculateRoute}
+            loading={routingBusy}
+            icon={<RouteIcon size={IconSizes.sm} color="#FFFFFF" />}
+          />
+        </ContentSection>
 
         {routeResult ? (
-          <SurfaceCard
-            tone={
-              routeResult.status === 'NO_SAFE_ROUTE' || routeResult.status === 'ERROR'
-                ? 'danger'
-                : routeResult.status === 'ALTERNATE_AVAILABLE'
-                  ? 'warning'
-                  : 'primary'
-            }
-            style={{ marginTop: Spacing.sm }}
-          >
+          <ContentSection style={styles.routeResultCard}>
             <View style={styles.routeTop}>
               <StatusBadge
                 label={routeResult.status.replace(/_/g, ' ')}
@@ -249,11 +297,12 @@ export default function SafetyMapScreen() {
 
             {routeResult.geometry.length > 0 ? (
               <Text style={styles.routeMetric}>
-                {formatDistance(routeResult.distanceMeters)} · ETA {formatDuration(routeResult.durationSeconds)} ({routeResult.vehicleProfile})
+                {formatDistance(routeResult.distanceMeters)} · ETA{' '}
+                {formatDuration(routeResult.durationSeconds)} ({routeResult.vehicleProfile})
               </Text>
             ) : (
               <View style={styles.noRouteRow}>
-                <ShieldAlert size={IconSizes.sm} color={Colors.danger} />
+                <ShieldAlert size={IconSizes.sm} color={colors.danger} />
                 <Text style={styles.noRouteText}>
                   No safe road route is available. Valhalla could not find a connected path avoiding confirmed closures.
                 </Text>
@@ -262,11 +311,11 @@ export default function SafetyMapScreen() {
 
             {routeResult.avoidanceReason ? (
               <View style={styles.avoidRow}>
-                <AlertTriangle size={IconSizes.xs} color={Colors.warning} />
+                <AlertTriangle size={IconSizes.xs} color={colors.warning} />
                 <Text style={styles.avoidText}>{routeResult.avoidanceReason}</Text>
               </View>
             ) : null}
-          </SurfaceCard>
+          </ContentSection>
         ) : null}
       </ScrollView>
 
@@ -275,76 +324,162 @@ export default function SafetyMapScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  headerTitle: {
-    fontSize: Typography.size.subhead,
-    fontWeight: Typography.weight.bold,
-    color: Colors.textPrimary,
-  },
-  mapContainer: {
-    height: 250,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  legendStrip: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingVertical: 6,
-    paddingHorizontal: Spacing.sm,
-    backgroundColor: Colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: { fontSize: Typography.size.micro, color: Colors.textSecondary },
-  sheet: { flex: 1 },
-  sheetContent: { padding: Spacing.md, paddingBottom: Spacing.xl },
-  nodeInfoTitle: { fontSize: Typography.size.bodySm, fontWeight: Typography.weight.bold, color: Colors.textPrimary },
-  nodeInfoSub: { fontSize: Typography.size.caption, color: Colors.textSecondary },
-  label: {
-    fontSize: Typography.size.micro,
-    fontWeight: Typography.weight.bold,
-    color: Colors.textSecondary,
-    letterSpacing: 0.6,
-    marginBottom: 6,
-  },
-  chipRow: { marginBottom: Spacing.sm },
-  profileRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs, marginBottom: Spacing.sm },
-  chip: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    borderRadius: Radii.sm,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    marginRight: Spacing.xs,
-  },
-  chipActive: {
-    backgroundColor: Colors.primarySoft,
-    borderColor: Colors.primary,
-  },
-  chipText: { fontSize: Typography.size.caption, color: Colors.textSecondary, fontWeight: Typography.weight.medium },
-  chipTextActive: { color: Colors.primary, fontWeight: Typography.weight.bold },
-  originRow: { marginBottom: Spacing.sm },
-  gpsToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
-  gpsToggleText: { fontSize: Typography.size.caption, color: Colors.textSecondary },
-  routeTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  routeTime: { fontSize: Typography.size.micro, color: Colors.textTertiary },
-  routeMetric: { fontSize: Typography.size.subhead, fontWeight: Typography.weight.bold, color: Colors.textPrimary },
-  noRouteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
-  noRouteText: { flex: 1, fontSize: Typography.size.bodySm, color: Colors.danger, fontWeight: Typography.weight.medium },
-  avoidRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 6 },
-  avoidText: { flex: 1, fontSize: Typography.size.caption, color: Colors.textSecondary },
-});
+function createStyles(colors: ThemeColors, isDark: boolean) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: colors.background },
+    mapContainer: {
+      height: 250,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      backgroundColor: colors.surfaceInset,
+    },
+    legendStrip: {
+      flexDirection: 'row',
+      justifyContent: 'space-around',
+      paddingVertical: 8,
+      paddingHorizontal: Spacing.sm,
+      backgroundColor: colors.surface,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    dot: { width: 8, height: 8, borderRadius: 4 },
+    legendText: {
+      fontSize: 11,
+      fontWeight: Typography.weight.medium,
+      color: colors.textSecondary,
+    },
+    sheet: { flex: 1 },
+    sheetContent: { width: '100%', maxWidth: 1120, alignSelf: 'center', padding: Spacing.md, paddingBottom: Spacing.xl },
+    selectedNodeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      padding: Spacing.sm,
+      marginBottom: Spacing.sm,
+    },
+    nodeIconWrap: {
+      width: 34,
+      height: 34,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    selectedNodeMono: {
+      fontFamily: Typography.fontFamily.mono,
+      fontSize: Typography.size.bodySm,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+    },
+    selectedNodeSub: {
+      fontSize: Typography.size.caption,
+      color: colors.textSecondary,
+      marginTop: 2,
+    },
+    controlCard: {
+      marginBottom: Spacing.sm,
+    },
+    label: {
+      fontSize: 10,
+      fontWeight: Typography.weight.bold,
+      color: colors.textTertiary,
+      letterSpacing: 0.7,
+      marginBottom: 8,
+    },
+    chipRow: { marginBottom: Spacing.md },
+    profileRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: Spacing.xs,
+      marginBottom: Spacing.md,
+    },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surfaceInset,
+      marginRight: Spacing.xs,
+    },
+    profileChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginRight: 0,
+    },
+    chipActive: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primary,
+    },
+    chipText: {
+      fontSize: Typography.size.caption,
+      color: colors.textSecondary,
+      fontWeight: Typography.weight.semibold,
+    },
+    chipTextActive: {
+      color: colors.primary,
+      fontWeight: Typography.weight.bold,
+    },
+    gpsToggle: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      paddingVertical: 10,
+      paddingHorizontal: 12,
+      borderRadius: 10,
+      backgroundColor: colors.surfaceInset,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: Spacing.md,
+    },
+    gpsToggleActive: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primaryBorder,
+    },
+    gpsToggleText: {
+      fontSize: Typography.size.caption,
+      color: colors.textSecondary,
+    },
+    routeResultCard: {
+      borderColor: colors.borderStrong,
+    },
+    routeTop: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: 8,
+    },
+    routeTime: {
+      fontFamily: Typography.fontFamily.mono,
+      fontSize: 11,
+      color: colors.textTertiary,
+    },
+    routeMetric: {
+      fontSize: Typography.size.subhead,
+      fontWeight: Typography.weight.bold,
+      color: colors.textPrimary,
+      fontFamily: Typography.fontFamily.mono,
+    },
+    noRouteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+    noRouteText: {
+      flex: 1,
+      fontSize: Typography.size.bodySm,
+      color: colors.danger,
+      fontWeight: Typography.weight.medium,
+      lineHeight: 19,
+    },
+    avoidRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 8,
+      marginTop: 10,
+      padding: 10,
+    },
+    avoidText: {
+      flex: 1,
+      fontSize: Typography.size.caption,
+      color: isDark ? colors.textPrimary : colors.textSecondary,
+      lineHeight: 17,
+    },
+  });
+}

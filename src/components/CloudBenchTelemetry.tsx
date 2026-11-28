@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { AppText as Text } from '@/components/ui/AppText';
+import { StyleSheet, View } from 'react-native';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { SurfaceCard } from '@/components/ui/SurfaceCard';
+import { ContentSection } from '@/components/ui/ContentSection';
 import { supabase } from '@/lib/supabase/client';
-import { Colors, Spacing, Typography } from '@/theme/tokens';
+import { useTheme } from '@/theme/ThemeContext';
+import { Spacing, Typography } from '@/theme/tokens';
 
 type CloudReading = {
   sensor_type: string;
@@ -20,6 +22,7 @@ const sensors = [
 ] as const;
 
 export function CloudBenchTelemetry() {
+  const { colors } = useTheme();
   const [snapshot, setSnapshot] = useState<{ readings: CloudReading[]; checkedAt: number } | null>(null);
 
   useEffect(() => {
@@ -62,24 +65,28 @@ export function CloudBenchTelemetry() {
   const live = snapshot.checkedAt - Date.parse(latest.received_at) < 90_000;
 
   return (
-    <SurfaceCard style={styles.card}>
+    <ContentSection style={styles.card}>
       <View style={styles.header}>
-        <Text style={styles.title}>Uno Bench Telemetry</Text>
-        <StatusBadge label={live ? 'SUPABASE LIVE' : 'SUPABASE STALE'} tone={live ? 'info' : 'unknown'} />
+        <Text style={[styles.title, { color: colors.textPrimary }]}>Gateway Sensor Telemetry</Text>
+        <StatusBadge label={live ? 'CLOUD LIVE' : 'CLOUD STALE'} tone={live ? 'info' : 'unknown'} />
       </View>
-      <Text style={styles.detail}>Tinker Board · Last packet {new Date(latest.received_at).toLocaleTimeString()}</Text>
+      <Text style={[styles.detail, { color: colors.textSecondary }]}>
+        Gateway Link · Last packet {new Date(latest.received_at).toLocaleTimeString()}
+      </Text>
       {sensors.map(([type, label]) => {
         const sample = snapshot.readings.find((reading) => reading.sensor_type === type);
         return (
           <View key={type} style={styles.sensor}>
-            <Text style={styles.title}>{label}</Text>
-            <Text style={styles.detail}>
-              {sample ? `${sample.event_type.replaceAll('_', ' ')} · ${sample.reading_value ?? '—'} ${sample.reading_unit ?? ''} · ${new Date(sample.received_at).toLocaleTimeString()}` : 'Waiting for a cloud reading'}
+            <Text style={[styles.title, { color: colors.textPrimary }]}>{label}</Text>
+            <Text style={[styles.detail, { color: colors.textSecondary }]}>
+              {sample
+                ? `${sample.event_type.replaceAll('_', ' ')} · ${sample.reading_value ?? '—'} ${sample.reading_unit ?? ''} · ${new Date(sample.received_at).toLocaleTimeString()}`
+                : 'Waiting for a cloud reading'}
             </Text>
           </View>
         );
       })}
-    </SurfaceCard>
+    </ContentSection>
   );
 }
 
@@ -87,6 +94,6 @@ const styles = StyleSheet.create({
   card: { marginBottom: Spacing.md },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.sm },
   sensor: { marginTop: Spacing.sm },
-  title: { fontSize: Typography.size.subhead, fontWeight: Typography.weight.semibold, color: Colors.textPrimary },
-  detail: { fontSize: Typography.size.body, color: Colors.textSecondary, marginTop: Spacing.xs },
+  title: { fontSize: Typography.size.subhead, fontWeight: Typography.weight.semibold },
+  detail: { fontSize: Typography.size.body, marginTop: Spacing.xs },
 });

@@ -1,4 +1,5 @@
-import * as Crypto from 'expo-crypto';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
 import {
   enqueueOfflineReport,
   getQueuedReports,
@@ -115,10 +116,7 @@ export async function getSignedEvidenceUrl(storagePath: string): Promise<string 
 export async function computeFileSha256(uri: string): Promise<string> {
   const res = await fetch(uri);
   const buffer = await res.arrayBuffer();
-  const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, buffer);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return bytesToHex(sha256(new Uint8Array(buffer)));
 }
 
 async function uploadReportOnline(
